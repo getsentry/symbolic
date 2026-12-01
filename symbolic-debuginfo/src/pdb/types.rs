@@ -6,7 +6,10 @@ use pdb_addr2line::pdb::{
 };
 
 use crate::pdb::PdbTypeRef;
-use crate::{PointerType, PrimitiveType, Size, StructureMember, StructureType, Type, TypeDefType};
+use crate::{
+    PointerType, PrimitiveType, QualifiedType, Qualifiers, Size, StructureMember, StructureType,
+    Type, TypeDefType,
+};
 
 /// A type as it is returned by [`Types::find`].
 ///
@@ -28,11 +31,51 @@ impl<'a> Types<'a> {
         }
     }
 
-    pub fn lookup(&self, index: TypeIndex) -> pdb::Result<Option<Type<'a>>> {
-        let Some((kind, ty)) = self.find(index)? else {
-            return Ok(None);
-        };
+    pub fn lookup(&self, mut index: TypeIndex) -> pdb::Result<Option<Type<'a>>> {
+        /// The maximum number of adjacent `LF_MODIFIER` records merged into one [`QualifiedType`].
+        ///
+        /// Compilers emit a single modifier record for all qualifiers of a type, this limit only
+        /// protects against cycles in malformed debug information.
+        const MAX_MODIFIER_DEPTH: u8 = 16;
 
+        let mut qualifiers = Qualifiers::empty();
+
+        // Adjacent modifier records, such as `const` and `volatile`, are merged into one
+        // `QualifiedType`, which never refers to another qualified type.
+        for _ in 0..=MAX_MODIFIER_DEPTH {
+            let Some((kind, ty)) = self.find(index)? else {
+                return Ok(None);
+            };
+
+            let TypeData::Modifier(modifier) = ty else {
+                return match qualifiers.is_empty() {
+                    // Not a modifier and not qualified: the record is the type itself.
+                    true => self.parse_type(index, kind, ty),
+                    // Not a modifier: the record is the type that the followed modifiers qualify.
+                    false => Ok(Some(
+                        QualifiedType {
+                            qualifiers,
+                            ty: PdbTypeRef(index).into(),
+                        }
+                        .into(),
+                    )),
+                };
+            };
+
+            qualifiers |= parse_modifier(modifier);
+            index = modifier.underlying_type;
+        }
+
+        // A modifier chain longer than the depth limit.
+        Ok(None)
+    }
+
+    fn parse_type(
+        &self,
+        index: TypeIndex,
+        kind: u16,
+        ty: TypeData<'a>,
+    ) -> pdb::Result<Option<Type<'a>>> {
         Ok(match ty {
             TypeData::Primitive(ty) if let Some(ind) = ty.indirection => {
                 parse_primitive_indirection(index, ind)
@@ -358,6 +401,16 @@ fn parse_pointer(ty: pdb::PointerType) -> Option<Type<'static>> {
     let size = Size::Bytes(size.into());
 
     Some(PointerType { pointee, size }.into())
+}
+
+/// Parses the qualifiers of an `LF_MODIFIER` record.
+///
+/// The MSVC specific `__unaligned` modifier has no equivalent in [`Qualifiers`] and is ignored.
+fn parse_modifier(ty: pdb::ModifierType) -> Qualifiers {
+    let mut qualifiers = Qualifiers::empty();
+    qualifiers.set(Qualifiers::CONST, ty.constant);
+    qualifiers.set(Qualifiers::VOLATILE, ty.volatile);
+    qualifiers
 }
 
 fn parse_alias<'a>(ty: pdb::AliasType<'a>) -> Type<'a> {
