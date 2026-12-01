@@ -120,9 +120,27 @@ impl From<pdb_addr2line::Error> for PdbError {
     }
 }
 
-/// A reference to a type in the DWARF file.
+/// A reference to a type in the PDB file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct PdbTypeRef(TypeIndex);
+pub struct PdbTypeRef {
+    index: TypeIndex,
+    /// Resolves a pointer without the qualifiers stored in its own attributes.
+    ///
+    /// CodeView stores the qualifiers of a pointer itself, such as `T *const`, in the `LF_POINTER`
+    /// record instead of a separate `LF_MODIFIER` record. There is no type index for the
+    /// unqualified pointer, so the [`QualifiedType`] of such a pointer refers to the same record
+    /// with this flag set.
+    unqualified: bool,
+}
+
+impl PdbTypeRef {
+    fn new(index: TypeIndex) -> Self {
+        Self {
+            index,
+            unqualified: false,
+        }
+    }
+}
 
 /// Program Database, the debug companion format on Windows.
 ///
@@ -696,12 +714,12 @@ impl<'d> PdbDebugSession<'d> {
     ///
     /// See also: [`DebugSession::lookup_type`].
     pub fn lookup_type(&self, ty: &TypeRef) -> Result<Option<Type<'_>>, PdbError> {
-        let Some(index) = ty.as_pdb() else {
+        let Some(ty) = ty.as_pdb() else {
             return Ok(None);
         };
 
         let info = self.cell.get();
-        Ok(info.types.lookup(index.0)?)
+        Ok(info.types.lookup(ty)?)
     }
 
     /// See [DebugSession::source_by_path] for more information.

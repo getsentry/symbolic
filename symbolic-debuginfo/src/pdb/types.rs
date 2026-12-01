@@ -31,7 +31,8 @@ impl<'a> Types<'a> {
         }
     }
 
-    pub fn lookup(&self, index: TypeIndex) -> pdb::Result<Option<Type<'a>>> {
+    pub fn lookup(&self, ty_ref: &PdbTypeRef) -> pdb::Result<Option<Type<'a>>> {
+        let index = ty_ref.index;
         let Some((kind, ty)) = self.find(index)? else {
             return Ok(None);
         };
@@ -41,6 +42,7 @@ impl<'a> Types<'a> {
                 parse_primitive_indirection(index, ind)
             }
             TypeData::Primitive(ty) => parse_primitive(ty.kind),
+            TypeData::Pointer(ty) if !ty_ref.unqualified => parse_qualified_pointer(index, ty),
             TypeData::Pointer(ty) => parse_pointer(ty),
             TypeData::Alias(ty) => Some(parse_alias(ty)),
             TypeData::Modifier(ty) => Some(parse_modifier(ty)),
@@ -130,7 +132,7 @@ impl<'a> Types<'a> {
                 })
                 .map(|member| StructureMember {
                     name: name(member.name),
-                    ty: PdbTypeRef(member.field_type).into(),
+                    ty: PdbTypeRef::new(member.field_type).into(),
                     offset: Some(Size::Bytes(member.offset)),
                     size: None,
                 });
@@ -338,7 +340,7 @@ fn parse_primitive_indirection(
     // That means we can recover the primitive type by simply masking everything else away.
     //
     // See also: <https://llvm.org/docs/PDB/TpiStream.html#type-indices>.
-    let pointee = PdbTypeRef(TypeIndex(index.0 & 0xff)).into();
+    let pointee = PdbTypeRef::new(TypeIndex(index.0 & 0xff)).into();
 
     Some(PointerType { pointee, size }.into())
 }
@@ -354,7 +356,7 @@ fn parse_pointer(ty: pdb::PointerType) -> Option<Type<'static>> {
         return None;
     }
 
-    let pointee = PdbTypeRef(ty.underlying_type).into();
+    let pointee = PdbTypeRef::new(ty.underlying_type).into();
     let size = ty.attributes.size();
     if size == 0 {
         return None;
@@ -362,6 +364,31 @@ fn parse_pointer(ty: pdb::PointerType) -> Option<Type<'static>> {
     let size = Size::Bytes(size.into());
 
     Some(PointerType { pointee, size }.into())
+}
+
+/// Parses an `LF_POINTER` record, including the qualifiers of the pointer itself.
+///
+/// A qualified pointer, such as `T *const`, is returned as a [`QualifiedType`] that refers to the
+/// same record with [`PdbTypeRef::unqualified`] set.
+fn parse_qualified_pointer(index: TypeIndex, ty: pdb::PointerType) -> Option<Type<'static>> {
+    let pointer = parse_pointer(ty)?;
+
+    // The MSVC specific `__unaligned` attribute has no equivalent in `Qualifiers` and is ignored.
+    let mut qualifiers = Qualifiers::empty();
+    qualifiers.set(Qualifiers::CONST, ty.attributes.is_const());
+    qualifiers.set(Qualifiers::VOLATILE, ty.attributes.is_volatile());
+    qualifiers.set(Qualifiers::RESTRICT, ty.attributes.is_restrict());
+
+    if qualifiers.is_empty() {
+        return Some(pointer);
+    }
+
+    let pointer = PdbTypeRef {
+        index,
+        unqualified: true,
+    };
+    let ty = pointer.into();
+    Some(QualifiedType { qualifiers, ty }.into())
 }
 
 /// Parses an `LF_MODIFIER` record into a [`QualifiedType`].
@@ -373,13 +400,13 @@ fn parse_modifier(ty: pdb::ModifierType) -> Type<'static> {
 
     QualifiedType {
         qualifiers,
-        ty: PdbTypeRef(ty.underlying_type).into(),
+        ty: PdbTypeRef::new(ty.underlying_type).into(),
     }
     .into()
 }
 
 fn parse_alias<'a>(ty: pdb::AliasType<'a>) -> Type<'a> {
     let name = ty.name.to_string();
-    let ty = PdbTypeRef(ty.underlying_type).into();
+    let ty = PdbTypeRef::new(ty.underlying_type).into();
     TypeDefType { name, ty }.into()
 }
