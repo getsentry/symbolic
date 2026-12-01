@@ -365,9 +365,8 @@ fn parse_pointer(ty: pdb::PointerType) -> Option<Type<'static>> {
 }
 
 /// Parses an `LF_MODIFIER` record into a [`QualifiedType`].
-///
-/// The MSVC specific `__unaligned` modifier has no equivalent in [`Qualifiers`] and is ignored.
 fn parse_modifier(ty: pdb::ModifierType) -> Type<'static> {
+    // The MSVC specific `__unaligned` modifier has no equivalent in `Qualifiers` and is ignored.
     let mut qualifiers = Qualifiers::empty();
     qualifiers.set(Qualifiers::CONST, ty.constant);
     qualifiers.set(Qualifiers::VOLATILE, ty.volatile);
