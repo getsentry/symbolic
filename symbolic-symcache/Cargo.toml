@@ -31,6 +31,7 @@ watto = { workspace = true }
 criterion = { workspace = true }
 insta = { workspace = true, features = ["filters"] }
 symbolic-testutils = { path = "../symbolic-testutils" }
+symbolic-debuginfo = { path = "../symbolic-debuginfo", features = ["wasm-sourcemap"] }
 
 [features]
 bench = []

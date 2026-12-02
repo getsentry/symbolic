@@ -2551,6 +2551,7 @@ dependencies = [
  "serde_json",
  "similar-asserts",
  "smallvec",
+ "sourcemap",
  "srcsrv",
  "symbolic-common",
  "symbolic-ppdb",

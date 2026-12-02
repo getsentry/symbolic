@@ -27,6 +27,7 @@ il2cpp = ["symbolic-il2cpp", "symbolic-symcache/il2cpp"]
 ppdb = ["symbolic-ppdb"]
 sourcemapcache = ["symbolic-sourcemapcache"]
 symcache = ["symbolic-symcache", "debuginfo"]
+wasm-sourcemap = ["debuginfo", "symbolic-debuginfo/wasm-sourcemap"]
 unreal = ["symbolic-unreal"]
 unreal-serde = ["unreal", "common-serde", "symbolic-unreal/serde"]
 
