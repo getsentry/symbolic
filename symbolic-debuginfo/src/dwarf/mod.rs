@@ -2343,10 +2343,11 @@ mod tests {
     #[test]
     fn test_get_unit_caches_parse_failure() {
         let debug_info = [
-            8, 0, 0, 0, // Unit length.
-            4, 0, // DWARF version 4.
-            0, 0, 0, 0, // Abbreviation table offset.
+            9, 0, 0, 0, // Unit length.
+            5, 0, // DWARF version 5.
+            1, // DW_UT_compile.
             8, // Address size.
+            0, 0, 0, 0, // Abbreviation table offset.
             1, // Undefined abbreviation code.
         ];
 
