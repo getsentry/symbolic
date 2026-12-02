@@ -1763,7 +1763,7 @@ impl<'data> DwarfSections<'data> {
 
 struct DwarfUnitTable<'data> {
     headers: Vec<UnitHeader<'data>>,
-    units: Vec<OnceLock<Option<Unit<'data>>>>,
+    units: Vec<OnceLock<Result<Option<Unit<'data>>, GimliError>>>,
     type_signatures: OnceLock<HashMap<DebugTypeSignature, (usize, UnitOffset)>>,
 }
 
@@ -1788,13 +1788,15 @@ impl<'data> DwarfUnitTable<'data> {
         inner: &DwarfInner<'data>,
     ) -> Result<Option<&Unit<'data>>, DwarfError> {
         // Silently ignore unit references out-of-bound
-        let cell = match self.units.get(index) {
-            Some(cell) => cell,
-            None => return Ok(None),
+        let Some(cell) = self.units.get(index) else {
+            return Ok(None);
         };
 
-        if let Some(unit_opt) = cell.get() {
-            return Ok(unit_opt.as_ref());
+        if let Some(result) = cell.get() {
+            return result
+                .as_ref()
+                .map(Option::as_ref)
+                .map_err(|error| DwarfError::from(*error));
         }
 
         // Parse the compilation unit from the header. This requires a top-level DIE that
@@ -1803,12 +1805,15 @@ impl<'data> DwarfUnitTable<'data> {
         // an empty unit for us.
         let header = self.headers[index];
         let parsed = match inner.unit(header) {
-            Ok(unit) => Some(unit),
-            Err(gimli::read::Error::MissingUnitDie) => None,
-            Err(error) => return Err(DwarfError::from(error)),
+            Ok(unit) => Ok(Some(unit)),
+            Err(gimli::read::Error::MissingUnitDie) => Ok(None),
+            Err(error) => Err(error),
         };
 
-        Ok(cell.get_or_init(|| parsed).as_ref())
+        cell.get_or_init(|| parsed)
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(|error| DwarfError::from(*error))
     }
 
     /// Resolves an offset into a different compilation unit.
@@ -2333,5 +2338,35 @@ mod tests {
 
         let sections = DwarfSections::from_dwarf(&obj);
         assert_eq!(sections.debug_str_offsets.data.len(), 48);
+    }
+
+    #[test]
+    fn test_get_unit_caches_parse_failure() {
+        let debug_info = [
+            9, 0, 0, 0, // Unit length.
+            5, 0, // DWARF version 5.
+            1, // DW_UT_compile.
+            8, // Address size.
+            0, 0, 0, 0, // Abbreviation table offset.
+            1, // Undefined abbreviation code.
+        ];
+
+        let inner = DwarfInner::load(|section| {
+            let data: &[u8] = match section {
+                SectionId::DebugInfo => &debug_info,
+                SectionId::DebugAbbrev => &[0],
+                _ => &[],
+            };
+            Ok::<_, GimliError>(Slice::new(data, Endian::Little))
+        })
+        .unwrap();
+
+        let table = DwarfUnitTable::from_iter(inner.units()).unwrap();
+        assert!(table.units[0].get().is_none());
+
+        assert!(table.get_unit(0, &inner).is_err());
+
+        // Assert that an error response populates the cache:
+        assert!(table.units[0].get().is_some());
     }
 }
