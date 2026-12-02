@@ -6,7 +6,10 @@ use pdb_addr2line::pdb::{
 };
 
 use crate::pdb::PdbTypeRef;
-use crate::{PointerType, PrimitiveType, Size, StructureMember, StructureType, Type, TypeDefType};
+use crate::{
+    PointerType, PrimitiveType, QualifiedType, Qualifiers, Size, StructureMember, StructureType,
+    Type, TypeDefType,
+};
 
 /// A type as it is returned by [`Types::find`].
 ///
@@ -40,6 +43,7 @@ impl<'a> Types<'a> {
             TypeData::Primitive(ty) => parse_primitive(ty.kind),
             TypeData::Pointer(ty) => parse_pointer(ty),
             TypeData::Alias(ty) => Some(parse_alias(ty)),
+            TypeData::Modifier(ty) => Some(parse_modifier(ty)),
             TypeData::Class(ty) => self.parse_class(kind, ty)?.map(Into::into),
             _ => None,
         })
@@ -358,6 +362,20 @@ fn parse_pointer(ty: pdb::PointerType) -> Option<Type<'static>> {
     let size = Size::Bytes(size.into());
 
     Some(PointerType { pointee, size }.into())
+}
+
+/// Parses an `LF_MODIFIER` record into a [`QualifiedType`].
+fn parse_modifier(ty: pdb::ModifierType) -> Type<'static> {
+    // The MSVC specific `__unaligned` modifier has no equivalent in `Qualifiers` and is ignored.
+    let mut qualifiers = Qualifiers::empty();
+    qualifiers.set(Qualifiers::CONST, ty.constant);
+    qualifiers.set(Qualifiers::VOLATILE, ty.volatile);
+
+    QualifiedType {
+        qualifiers,
+        ty: PdbTypeRef(ty.underlying_type).into(),
+    }
+    .into()
 }
 
 fn parse_alias<'a>(ty: pdb::AliasType<'a>) -> Type<'a> {
