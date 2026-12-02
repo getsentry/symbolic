@@ -121,7 +121,7 @@ impl<'a> Scope<'a> {
                 self.expect_range_symbol = !local.flags.isoptimizedout;
                 self.push_local(Variable {
                     name: local.name.to_string(),
-                    ty: Some(PdbTypeRef(local.type_index).into()),
+                    ty: Some(PdbTypeRef::new(local.type_index).into()),
                     kind: match local.flags.isparam {
                         true => VariableKind::Parameter,
                         false => VariableKind::Local,
@@ -211,7 +211,7 @@ impl<'a> Scope<'a> {
         self.expect_range_symbol = false;
 
         let name = var.name().to_string();
-        let ty = PdbTypeRef(var.type_index()).into();
+        let ty = PdbTypeRef::new(var.type_index()).into();
 
         // Check if there is an already higher quality variable collected.
         //

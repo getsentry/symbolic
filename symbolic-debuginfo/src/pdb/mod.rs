@@ -120,9 +120,27 @@ impl From<pdb_addr2line::Error> for PdbError {
     }
 }
 
-/// A reference to a type in the DWARF file.
+/// A reference to a type in the PDB file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct PdbTypeRef(TypeIndex);
+pub struct PdbTypeRef {
+    /// The type index extracted from the PDB.
+    index: TypeIndex,
+    /// Whether the qualifiers attached to a pointer type still need to be resolved.
+    ///
+    /// Pointer types can also have qualifiers directly attached. Since symbolic's API requires
+    /// qualifiers to be a separate type returned from [`DebugSession::lookup_type`] we need to
+    /// remember whether we already returned the qualifiers.
+    resolve_qualifiers: bool,
+}
+
+impl PdbTypeRef {
+    fn new(index: TypeIndex) -> Self {
+        Self {
+            index,
+            resolve_qualifiers: true,
+        }
+    }
+}
 
 /// Program Database, the debug companion format on Windows.
 ///
@@ -696,12 +714,12 @@ impl<'d> PdbDebugSession<'d> {
     ///
     /// See also: [`DebugSession::lookup_type`].
     pub fn lookup_type(&self, ty: &TypeRef) -> Result<Option<Type<'_>>, PdbError> {
-        let Some(index) = ty.as_pdb() else {
+        let Some(ty) = ty.as_pdb() else {
             return Ok(None);
         };
 
         let info = self.cell.get();
-        Ok(info.types.lookup(index.0)?)
+        Ok(info.types.lookup(ty)?)
     }
 
     /// See [DebugSession::source_by_path] for more information.
