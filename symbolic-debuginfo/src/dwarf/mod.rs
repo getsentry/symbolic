@@ -2342,8 +2342,13 @@ mod tests {
 
     #[test]
     fn test_get_unit_caches_parse_failure() {
-        // A DWARF v4 unit whose root DIE references undefined abbreviation 1.
-        let debug_info = std::fs::read("tests/fixtures/invalid-abbreviation.debug_info").unwrap();
+        let debug_info = [
+            8, 0, 0, 0, // Unit length.
+            4, 0, // DWARF version 4.
+            0, 0, 0, 0, // Abbreviation table offset.
+            8, // Address size.
+            1, // Undefined abbreviation code.
+        ];
 
         let inner = DwarfInner::load(|section| {
             let data: &[u8] = match section {
