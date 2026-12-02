@@ -20,7 +20,7 @@
 
 - Resolve percent-encoded source paths in source bundles. [#1111](https://github.com/getsentry/symbolic/pull/1111)
 - Fix `WasmObject` rejecting valid WebAssembly modules whose type section contains a recursion group of more than one type, such as Kotlin/Wasm modules. ([#1163](https://github.com/getsentry/symbolic/pull/1163))
-- Preserve local function names in WebAssembly modules with exact function imports.
+- Preserve local function names in WebAssembly modules with exact function imports. ([#1219](https://github.com/getsentry/symbolic/pull/1219))
 - Name DWARF functions after the symbol matching their debug information when the linker folded several functions into one body, instead of an unrelated symbol at the same address. Equivalent variants sharing one body, such as `C1`/`C2` constructors and `D1`/`D2` destructors, are now also named after the variant the debug information describes. ([#1170](https://github.com/getsentry/symbolic/pull/1170))
 
 **Performance**
