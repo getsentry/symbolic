@@ -123,13 +123,13 @@ impl From<pdb_addr2line::Error> for PdbError {
 /// A reference to a type in the PDB file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PdbTypeRef {
+    /// The type index extracted from the PDB.
     index: TypeIndex,
-    /// Resolves a pointer without the qualifiers stored in its own attributes.
+    /// An additional flag used to resolve pointers.
     ///
-    /// CodeView stores the qualifiers of a pointer itself, such as `T *const`, in the `LF_POINTER`
-    /// record instead of a separate `LF_MODIFIER` record. There is no type index for the
-    /// unqualified pointer, so the [`QualifiedType`] of such a pointer refers to the same record
-    /// with this flag set.
+    /// Pointer types can also have qualifiers directly attached. Since symbolic's API requires
+    /// qualifiers to be a separate type returned from [`DebugSession::lookup_type`] we need to
+    /// remember whether we already returned the qualifiers.
     unqualified: bool,
 }
 

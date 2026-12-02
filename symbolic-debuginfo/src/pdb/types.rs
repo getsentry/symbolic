@@ -367,12 +367,7 @@ fn parse_pointer(ty: pdb::PointerType) -> Option<Type<'static>> {
 }
 
 /// Parses an `LF_POINTER` record, including the qualifiers of the pointer itself.
-///
-/// A qualified pointer, such as `T *const`, is returned as a [`QualifiedType`] that refers to the
-/// same record with [`PdbTypeRef::unqualified`] set.
 fn parse_qualified_pointer(index: TypeIndex, ty: pdb::PointerType) -> Option<Type<'static>> {
-    let pointer = parse_pointer(ty)?;
-
     // The MSVC specific `__unaligned` attribute has no equivalent in `Qualifiers` and is ignored.
     let mut qualifiers = Qualifiers::empty();
     qualifiers.set(Qualifiers::CONST, ty.attributes.is_const());
@@ -380,7 +375,7 @@ fn parse_qualified_pointer(index: TypeIndex, ty: pdb::PointerType) -> Option<Typ
     qualifiers.set(Qualifiers::RESTRICT, ty.attributes.is_restrict());
 
     if qualifiers.is_empty() {
-        return Some(pointer);
+        return Some(parse_pointer(ty)?);
     }
 
     let pointer = PdbTypeRef {
