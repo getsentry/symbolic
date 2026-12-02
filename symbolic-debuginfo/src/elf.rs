@@ -197,11 +197,11 @@ impl<'data> ElfObject<'data> {
         let get_strtab = |section_headers: &[SectionHeader], section_idx: usize| {
             if section_idx >= section_headers.len() {
                 // FIXME: warn! here
-                Ok(Strtab::default())
+                Ok(Default::default())
             } else {
                 let shdr = &section_headers[section_idx];
                 shdr.check_size(data.len())?;
-                Strtab::parse(data, shdr.sh_offset as usize, shdr.sh_size as usize, 0x0)
+                strtab_unparsed(data, shdr.sh_offset as usize, shdr.sh_size as usize, 0x0)
             }
         };
 
@@ -226,6 +226,7 @@ impl<'data> ElfObject<'data> {
         }
 
         obj.soname = None;
+        // Not used by `symbolic` -> currently not filled in.
         obj.libraries = vec![];
         obj.dynsyms = elf::Symtab::default();
         obj.dynrelas = elf::RelocSection::default();
@@ -236,14 +237,11 @@ impl<'data> ElfObject<'data> {
         if let Some(ref dynamic) = dynamic {
             let dyn_info = &dynamic.info;
             obj.dynstrtab =
-                return_partial_on_err!(Strtab::parse(data, dyn_info.strtab, dyn_info.strsz, 0x0));
+                return_partial_on_err!(strtab_unparsed(data, dyn_info.strtab, dyn_info.strsz, 0x0));
 
             if dyn_info.soname != 0 {
                 // FIXME: warn! here
-                obj.soname = obj.dynstrtab.get_at(dyn_info.soname);
-            }
-            if dyn_info.needed_count > 0 {
-                obj.libraries = dynamic.get_libraries(&obj.dynstrtab);
+                obj.soname = strtab_get(&obj.dynstrtab, dyn_info.soname);
             }
             // parse the dynamic relocations
             obj.dynrelas = return_partial_on_err!(elf::RelocSection::parse(
@@ -688,7 +686,7 @@ impl<'data> ElfObject<'data> {
                 continue;
             }
 
-            if let Some(section_name) = self.elf.shdr_strtab.get_at(header.sh_name) {
+            if let Some(section_name) = strtab_get(&self.elf.shdr_strtab, header.sh_name) {
                 let offset = header.sh_offset as usize;
                 if offset == 0 {
                     // We're defensive here. On darwin, dsymutil leaves phantom section headers
@@ -973,7 +971,7 @@ impl<'data> Iterator for ElfSymbolIterator<'data, '_> {
                     continue;
                 }
 
-                let name = strtab.get_at(symbol.st_name).map(Cow::Borrowed);
+                let name = strtab_get(strtab, symbol.st_name).map(Cow::Borrowed);
 
                 return Some(Symbol {
                     name,
@@ -1131,4 +1129,30 @@ pub struct DebugLinkError<'data> {
     pub kind: DebugLinkErrorKind,
     /// The original data of the debug section.
     pub data: Cow<'data, [u8]>,
+}
+
+/// Creates a string table over `data[offset..offset + len]` without pre-parsing it.
+///
+/// `Strtab::parse` allocates an index entry per string up front. Section headers can point several
+/// string tables at the same bytes, so pre-parsing lets a small file allocate many times its size.
+fn strtab_unparsed(
+    data: &[u8],
+    offset: usize,
+    len: usize,
+    delim: u8,
+) -> goblin::error::Result<Strtab<'_>> {
+    offset
+        .checked_add(len)
+        .and_then(|end| data.get(offset..end))
+        .map(|bytes| Strtab::new(bytes, delim))
+        .ok_or_else(|| goblin::error::Error::Malformed("string table out of bounds".into()))
+}
+
+/// Looks up the string at `offset` in a string table created by [`strtab_unparsed`].
+fn strtab_get<'data>(strtab: &Strtab<'data>, offset: usize) -> Option<&'data str> {
+    #[expect(
+        deprecated,
+        reason = "`Strtab::get_at` only works on pre-parsed tables, and `get_unsafe` panics on invalid UTF-8."
+    )]
+    strtab.get(offset)?.ok()
 }
