@@ -42,7 +42,9 @@ impl<'a> Types<'a> {
                 parse_primitive_indirection(index, ind)
             }
             TypeData::Primitive(ty) => parse_primitive(ty.kind),
-            TypeData::Pointer(ty) if !ty_ref.unqualified => parse_qualified_pointer(index, ty),
+            TypeData::Pointer(ty) if ty_ref.resolve_qualifiers => {
+                parse_qualified_pointer(index, ty)
+            }
             TypeData::Pointer(ty) => parse_pointer(ty),
             TypeData::Alias(ty) => Some(parse_alias(ty)),
             TypeData::Modifier(ty) => Some(parse_modifier(ty)),
@@ -380,7 +382,7 @@ fn parse_qualified_pointer(index: TypeIndex, ty: pdb::PointerType) -> Option<Typ
 
     let pointer = PdbTypeRef {
         index,
-        unqualified: true,
+        resolve_qualifiers: false,
     };
     let ty = pointer.into();
     Some(QualifiedType { qualifiers, ty }.into())

@@ -139,7 +139,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                           > Member: ExceptionFlags (offset 4 bytes)
                             > Primitive: unsigned long (UnsignedInt, 4 bytes)
                           > Member: ExceptionRecord (offset 8 bytes)
-                            > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                            > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                           > Member: ExceptionAddress (offset 12 bytes)
                             > Pointer (4 bytes)
                               > Void
@@ -245,7 +245,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   > Member: ExceptionFlags (offset 4 bytes)
                     > Primitive: unsigned long (UnsignedInt, 4 bytes)
                   > Member: ExceptionRecord (offset 8 bytes)
-                    > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                    > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                   > Member: ExceptionAddress (offset 12 bytes)
                     > Pointer (4 bytes)
                       > Void
@@ -717,9 +717,9 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Pointer (4 bytes)
           > Structure: std::_List_node<google_breakpad::AppMemory,void *> (24 bytes)
             > Member: _Next (offset 0 bytes)
-              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
             > Member: _Prev (offset 4 bytes)
-              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
             > Member: _Myval (offset 8 bytes)
               > Structure: google_breakpad::AppMemory (16 bytes)
                 > Member: ptr (offset 0 bytes)
@@ -732,9 +732,9 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Pointer (4 bytes)
           > Structure: std::_List_node<google_breakpad::AppMemory,void *> (24 bytes)
             > Member: _Next (offset 0 bytes)
-              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
             > Member: _Prev (offset 4 bytes)
-              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
             > Member: _Myval (offset 8 bytes)
               > Structure: google_breakpad::AppMemory (16 bytes)
                 > Member: ptr (offset 0 bytes)
@@ -757,9 +757,9 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Pointer (4 bytes)
           > Structure: std::_List_node<google_breakpad::AppMemory,void *> (24 bytes)
             > Member: _Next (offset 0 bytes)
-              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
             > Member: _Prev (offset 4 bytes)
-              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
             > Member: _Myval (offset 8 bytes)
               > Structure: google_breakpad::AppMemory (16 bytes)
                 > Member: ptr (offset 0 bytes)
@@ -870,7 +870,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                     > Member: ExceptionFlags (offset 4 bytes)
                                       > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                     > Member: ExceptionRecord (offset 8 bytes)
-                                      > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                      > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                     > Member: ExceptionAddress (offset 12 bytes)
                                       > Pointer (4 bytes)
                                         > Void
@@ -1075,7 +1075,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                           > Member: ExceptionFlags (offset 4 bytes)
                             > Primitive: unsigned long (UnsignedInt, 4 bytes)
                           > Member: ExceptionRecord (offset 8 bytes)
-                            > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                            > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                           > Member: ExceptionAddress (offset 12 bytes)
                             > Pointer (4 bytes)
                               > Void
@@ -1267,7 +1267,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                       > Member: ExceptionFlags (offset 4 bytes)
                                         > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                       > Member: ExceptionRecord (offset 8 bytes)
-                                        > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                        > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                       > Member: ExceptionAddress (offset 12 bytes)
                                         > Pointer (4 bytes)
                                           > Void
@@ -1472,7 +1472,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                             > Member: ExceptionFlags (offset 4 bytes)
                               > Primitive: unsigned long (UnsignedInt, 4 bytes)
                             > Member: ExceptionRecord (offset 8 bytes)
-                              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                             > Member: ExceptionAddress (offset 12 bytes)
                               > Pointer (4 bytes)
                                 > Void
@@ -1746,7 +1746,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                             > Member: ExceptionFlags (offset 4 bytes)
                                               > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                             > Member: ExceptionRecord (offset 8 bytes)
-                                              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                              > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                             > Member: ExceptionAddress (offset 12 bytes)
                                               > Pointer (4 bytes)
                                                 > Void
@@ -1951,7 +1951,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                   > Member: ExceptionFlags (offset 4 bytes)
                                     > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                   > Member: ExceptionRecord (offset 8 bytes)
-                                    > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                    > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                   > Member: ExceptionAddress (offset 12 bytes)
                                     > Pointer (4 bytes)
                                       > Void
@@ -2184,7 +2184,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                           > Member: ExceptionFlags (offset 4 bytes)
                                             > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                           > Member: ExceptionRecord (offset 8 bytes)
-                                            > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                            > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                           > Member: ExceptionAddress (offset 12 bytes)
                                             > Pointer (4 bytes)
                                               > Void
@@ -2389,7 +2389,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                 > Member: ExceptionFlags (offset 4 bytes)
                                   > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                 > Member: ExceptionRecord (offset 8 bytes)
-                                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                 > Member: ExceptionAddress (offset 12 bytes)
                                   > Pointer (4 bytes)
                                     > Void
@@ -2559,9 +2559,9 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
             > Pointer (4 bytes)
               > Structure: std::_List_node<google_breakpad::AppMemory,void *> (24 bytes)
                 > Member: _Next (offset 0 bytes)
-                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
                 > Member: _Prev (offset 4 bytes)
-                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
                 > Member: _Myval (offset 8 bytes)
                   > Structure: google_breakpad::AppMemory (16 bytes)
                     > Member: ptr (offset 0 bytes)
@@ -2575,9 +2575,9 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
             > Pointer (4 bytes)
               > Structure: std::_List_node<google_breakpad::AppMemory,void *> (24 bytes)
                 > Member: _Next (offset 0 bytes)
-                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
                 > Member: _Prev (offset 4 bytes)
-                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), unqualified: false }))>
+                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x22a6), resolve_qualifiers: true }))>
                 > Member: _Myval (offset 8 bytes)
                   > Structure: google_breakpad::AppMemory (16 bytes)
                     > Member: ptr (offset 0 bytes)
@@ -2673,7 +2673,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                 > Member: ExceptionFlags (offset 4 bytes)
                                   > Primitive: unsigned long (UnsignedInt, 4 bytes)
                                 > Member: ExceptionRecord (offset 8 bytes)
-                                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), unqualified: false }))>
+                                  > <cycle: TypeRef(Pdb(PdbTypeRef { index: TypeIndex(0x21c7), resolve_qualifiers: true }))>
                                 > Member: ExceptionAddress (offset 12 bytes)
                                   > Pointer (4 bytes)
                                     > Void

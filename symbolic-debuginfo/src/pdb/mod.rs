@@ -125,19 +125,19 @@ impl From<pdb_addr2line::Error> for PdbError {
 pub struct PdbTypeRef {
     /// The type index extracted from the PDB.
     index: TypeIndex,
-    /// An additional flag used to resolve pointers.
+    /// Whether the qualifiers attached to a pointer type still need to be resolved.
     ///
     /// Pointer types can also have qualifiers directly attached. Since symbolic's API requires
     /// qualifiers to be a separate type returned from [`DebugSession::lookup_type`] we need to
     /// remember whether we already returned the qualifiers.
-    unqualified: bool,
+    resolve_qualifiers: bool,
 }
 
 impl PdbTypeRef {
     fn new(index: TypeIndex) -> Self {
         Self {
             index,
-            unqualified: false,
+            resolve_qualifiers: true,
         }
     }
 }
