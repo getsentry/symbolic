@@ -375,7 +375,7 @@ fn parse_qualified_pointer(index: TypeIndex, ty: pdb::PointerType) -> Option<Typ
     qualifiers.set(Qualifiers::RESTRICT, ty.attributes.is_restrict());
 
     if qualifiers.is_empty() {
-        return Some(parse_pointer(ty)?);
+        return parse_pointer(ty);
     }
 
     let pointer = PdbTypeRef {
