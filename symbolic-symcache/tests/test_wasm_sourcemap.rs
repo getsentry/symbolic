@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use symbolic_debuginfo::wasm::WasmObject;
-use symbolic_debuginfo::wasm_sourcemap::WasmSourceMapObject;
+use symbolic_debuginfo::wasm_sourcemap::{WasmSourceMapObject, sourcemap};
 use symbolic_symcache::{SymCache, SymCacheConverter};
 use symbolic_testutils::fixture;
 

@@ -12,6 +12,9 @@ use crate::wasm::{WasmObject, WasmSymbolIterator};
 use symbolic_common::{Arch, CodeId, DebugId, Language, Name, NameMangling};
 use thiserror::Error;
 
+/// The `sourcemap` crate, re-exported so callers parse maps with the version symbolic uses.
+pub use sourcemap;
+
 /// Errors from combining a WASM module with its source map.
 #[derive(Debug, Error)]
 #[non_exhaustive]
