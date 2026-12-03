@@ -1,7 +1,7 @@
 use std::io::Cursor;
 
 use symbolic_debuginfo::wasm::WasmObject;
-use symbolic_debuginfo::wasm_sourcemap::{WasmSourceMap, WasmSourceMapObject};
+use symbolic_debuginfo::wasm_sourcemap::WasmSourceMapObject;
 use symbolic_symcache::{SymCache, SymCacheConverter};
 use symbolic_testutils::fixture;
 
@@ -33,7 +33,7 @@ fn build_symcache_bytes() -> Vec<u8> {
     let wasm_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm")).unwrap();
     let module = WasmObject::parse(&wasm_bytes).unwrap();
     let map_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm.map")).unwrap();
-    let map = WasmSourceMap::parse(&map_bytes).unwrap();
+    let map = sourcemap::SourceMap::from_slice(&map_bytes).unwrap();
 
     let wasm_object = WasmSourceMapObject::new(module, map).unwrap();
 

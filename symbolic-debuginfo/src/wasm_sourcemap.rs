@@ -12,19 +12,10 @@ use crate::wasm::{WasmObject, WasmSymbolIterator};
 use symbolic_common::{Arch, CodeId, DebugId, Language, Name, NameMangling};
 use thiserror::Error;
 
-/// Errors from reading a `WasmSourceMap` file.
+/// Errors from combining a WASM module with its source map.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum WasmSourceMapError {
-    /// The file wasn't valid `WasmSourceMap`.
-    #[error("invalid Source Map")]
-    Parse(#[from] sourcemap::Error),
-    /// Unsupported source map format
-    #[error("unsupported source map format, only regular source maps are supported")]
-    UnsupportedFormat,
-    /// A token was found in a line other than 0, not a `WasmSourceMap`
-    #[error("mapping on generated line {0}, not a WASM source map")]
-    NotWasm(u32),
     /// The map's embedded debug id doesn't match the module's debug id.
     #[error("debug id mismatch: module {module_id}, source map {map_id}")]
     DebugIdMismatch {
@@ -39,91 +30,46 @@ pub enum WasmSourceMapError {
 pub type WasmSourceMapFunctionIterator<'session> =
     std::vec::IntoIter<Result<Function<'session>, WasmSourceMapError>>;
 
-/// A parsed and validated WASM source map.
-#[derive(Debug)]
-pub struct WasmSourceMap {
-    map: sourcemap::SourceMap,
-}
-
-impl WasmSourceMap {
-    /// Parses and validates a WASM source map.
-    ///
-    /// # Errors
-    ///
-    /// - [`WasmSourceMapError::Parse`] if the data is not a valid source map.
-    /// - [`WasmSourceMapError::UnsupportedFormat`] for index and Hermes source maps.
-    /// - [`WasmSourceMapError::NotWasm`] if a mapping is on a generated line other than `0`.
-    pub fn parse(data: &[u8]) -> Result<Self, WasmSourceMapError> {
-        let wasm_source = sourcemap::decode_slice(data)?;
-
-        let map = match wasm_source {
-            sourcemap::DecodedMap::Regular(map) => map,
-            _ => return Err(WasmSourceMapError::UnsupportedFormat),
-        };
-
-        // This is a heuristic to verify if this file is probably a `WasmSourceMap`,
-        // Emscripten and dart2wasm puts everything in line 0, using the columns as the
-        // byte offset within the file, so if any of the tokens on the map shows
-        // a line other than 0, then we know this is not a Wasm file
-        //
-        // A JavaScript map for a single-line minified file also has every token
-        // on line 0, so it would pass. This check is just a cheap sanity filter, not proof.
-        //
-        // The real test is the debug id: `WasmSourceMapObject::new` rejects a map whose
-        // debug id doesn't match the module's.
-        for token in map.tokens() {
-            if token.get_dst_line() != 0 {
-                return Err(WasmSourceMapError::NotWasm(token.get_dst_line()));
-            }
-        }
-
-        Ok(WasmSourceMap { map })
-    }
-
-    /// Returns the `debug_id` embedded in this map, or `None` if it has none
-    pub fn debug_id(&self) -> Option<DebugId> {
-        self.map.get_debug_id()
-    }
+/// One source map entry, as stored in a [`WasmSourceMapDebugSession`].
+struct Token<'object> {
+    /// Byte offset of this entry in the module.
+    address: u64,
+    /// Source file of this entry, `None` for compiler-generated code.
+    file_name: Option<&'object str>,
+    /// 0-based source line of this entry.
+    line: u32,
 }
 
 /// A debug session for a [`WasmSourceMapObject`].
 pub struct WasmSourceMapDebugSession<'object> {
     /// The module's functions: start and size of each body
     symbols: Vec<Symbol<'object>>,
-    /// The map's entries as (address, source file, 0-based line), sorted by address
-    tokens: Vec<(u64, Option<&'object str>, u32)>,
+    /// The map's entries, sorted by address
+    tokens: Vec<Token<'object>>,
 }
 
 impl<'object> WasmSourceMapDebugSession<'object> {
     /// Builds the function for one module symbol, with its lines from the map.
     fn function(&self, symbol: &Symbol<'object>) -> Function<'object> {
-        // The start and end addresses of the body of this symbol
         let start = symbol.address;
         let end = symbol.address + symbol.size;
 
-        // The function's entries are tokens[first..last]: `first` is the first entry at or
-        // after `start`, `last` is the first one at or after `end` (so it is not included).
-        let first = self.tokens.partition_point(|t| t.0 < start);
-        let last = self.tokens.partition_point(|t| t.0 < end);
+        let first = self.tokens.partition_point(|t| t.address < start);
+        let last = self.tokens.partition_point(|t| t.address < end);
 
-        // Emscripten's end-of-function markers sit at `end`, outside the body, so they are
-        // left out.
         let body = &self.tokens[first..last];
 
-        // One line record per entry. Each record runs until the next entry, or to the end of the
-        // function for the last one.
         let mut lines = Vec::new();
         for (i, token) in body.iter().enumerate() {
-            let next = body.get(i + 1).map(|n| n.0).unwrap_or(end);
-            let size = next - token.0;
-            let &(address, source, src_zero_based) = token;
+            let next = body.get(i + 1).map(|n| n.address).unwrap_or(end);
+            let size = next - token.address;
 
-            let (file, line) = match source {
-                Some(path) => (FileInfo::from_path(path.as_bytes()), src_zero_based + 1),
+            let (file, line) = match token.file_name {
+                Some(path) => (FileInfo::from_path(path.as_bytes()), token.line + 1),
                 None => (FileInfo::default(), 0),
             };
             let line_info = LineInfo {
-                address,
+                address: token.address,
                 size: Some(size),
                 file,
                 line: line.into(),
@@ -175,13 +121,13 @@ impl<'session> DebugSession<'session> for WasmSourceMapDebugSession<'_> {
     }
 }
 
-/// A WASM module together with its [`WasmSourceMap`].
+/// A WASM module together with its source map.
 ///
 /// The module provides the functions (start and size of each body) and the map provides the file
 /// and line for each address, so this works for modules without DWARF.
 pub struct WasmSourceMapObject<'data> {
     module: WasmObject<'data>,
-    map: WasmSourceMap,
+    map: sourcemap::SourceMap,
 }
 
 impl<'data> WasmSourceMapObject<'data> {
@@ -191,8 +137,11 @@ impl<'data> WasmSourceMapObject<'data> {
     ///
     /// [`WasmSourceMapError::DebugIdMismatch`] if the map has an embedded debug id that differs
     /// from the module's. A map without a debug id is accepted.
-    pub fn new(module: WasmObject<'data>, map: WasmSourceMap) -> Result<Self, WasmSourceMapError> {
-        if let Some(map_id) = map.debug_id()
+    pub fn new(
+        module: WasmObject<'data>,
+        map: sourcemap::SourceMap,
+    ) -> Result<Self, WasmSourceMapError> {
+        if let Some(map_id) = map.get_debug_id()
             && map_id != module.debug_id()
         {
             Err(WasmSourceMapError::DebugIdMismatch {
@@ -257,16 +206,19 @@ impl<'data: 'object, 'object> ObjectLike<'data, 'object> for WasmSourceMapObject
 
     fn debug_session(&'object self) -> Result<Self::Session, Self::Error> {
         // Collect the map's tokens once
-        let mut tokens: Vec<(u64, Option<&str>, u32)> = self
-            .map
+        let mut tokens: Vec<Token> = self
             .map
             .tokens()
-            .map(|t| (t.get_dst_col() as u64, t.get_source(), t.get_src_line()))
+            .map(|t| Token {
+                address: t.get_dst_col() as u64,
+                file_name: t.get_source(),
+                line: t.get_src_line(),
+            })
             .collect();
         // Sort by address so each function's entries can be found by binary search. The sort must
         // be stable: entries at the same address keep their map order, which decides the one that
         // is kept.
-        tokens.sort_by_key(|t| t.0);
+        tokens.sort_by_key(|t| t.address);
 
         let symbols = self.module.symbols().collect();
 
