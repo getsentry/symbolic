@@ -116,7 +116,7 @@ impl<'d> Parse<'d> for WasmObject<'d> {
                         let imports = imports?;
                         for import in imports {
                             let (_start, import) = import?;
-                            if let TypeRef::Func(id) = import.ty {
+                            if let TypeRef::Func(id) | TypeRef::FuncExact(id) = import.ty {
                                 if !func_sigs.get(id as usize).unwrap_or(false) {
                                     return Err(WasmError::UnknownFunctionType);
                                 }

@@ -1357,6 +1357,29 @@ fn test_wasm_symbols() -> Result<(), Error> {
 }
 
 #[test]
+fn test_wasm_local_symbol_after_function_import() -> Result<(), Error> {
+    for import_kind in [0x00, 0x20] {
+        // Both ordinary (0x00) and exact (0x20) function imports occupy index 0.
+        let wasm = [
+            &b"\0asm\x01\0\0\0"[..],                    // WebAssembly header
+            b"\x01\x04\x01\x60\0\0",                    // One () -> () function type
+            b"\x02\x07\x01\x01m\x01f",                  // Import "m"."f"
+            &[import_kind, 0],                          // Import kind and type index
+            b"\x03\x02\x01\0",                          // One local function of type 0
+            b"\x0a\x04\x01\x02\0\x0b",                  // One empty function body
+            b"\0\x0f\x04name\x01\x08\x01\x01\x05local", // Name function index 1
+        ]
+        .concat();
+
+        let object = Object::parse(&wasm)?;
+        let symbols = object.symbol_map();
+        assert_eq!(symbols.len(), 1);
+        assert_eq!(symbols[0].name.as_deref(), Some("local"));
+    }
+    Ok(())
+}
+
+#[test]
 fn test_wasm_line_program() -> Result<(), Error> {
     let view = ByteView::open(fixture("wasm/simple.wasm"))?;
     let object = Object::parse(&view)?;
