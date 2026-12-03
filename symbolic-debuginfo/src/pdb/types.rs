@@ -38,10 +38,10 @@ impl<'a> Types<'a> {
         };
 
         Ok(match ty {
-            TypeData::Primitive(ty) if let Some(ind) = ty.indirection => {
-                parse_primitive_indirection(index, ind)
-            }
-            TypeData::Primitive(ty) => parse_primitive(ty.kind),
+            TypeData::Primitive(ty) => match ty.indirection {
+                Some(ind) => parse_primitive_indirection(index, ind),
+                None => parse_primitive(ty.kind),
+            },
             TypeData::Pointer(ty) if ty_ref.resolve_qualifiers => {
                 parse_qualified_pointer(index, ty)
             }

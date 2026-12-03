@@ -201,22 +201,29 @@ impl<'s> ProcedureFrames<'s> {
     /// related [`Frame`].
     pub fn take(&mut self, symbol: SymbolIndex, end: SymbolIndex) -> pdb::Result<Frame> {
         // Remove all frames which are before `symbol`.
+        // Not using `VecDeque::pop_front_if`: OSS-Fuzz builds with an older nightly.
         while self
             .frames
-            .pop_front_if(|(start, _)| *start < symbol)
-            .is_some()
-        {}
+            .front()
+            .is_some_and(|(start, _)| *start < symbol)
+        {
+            self.frames.pop_front();
+        }
 
         // If there are no frames left, we need to collect more.
         if self.frames.is_empty() {
             self.scan_next(symbol, end)?;
         }
 
-        Ok(self
+        if self
             .frames
-            .pop_front_if(|(start, _)| *start == symbol)
-            .map(|(_, frame)| frame)
-            .unwrap_or_default())
+            .front()
+            .is_some_and(|(start, _)| *start == symbol)
+            && let Some((_, frame)) = self.frames.pop_front()
+        {
+            return Ok(frame);
+        }
+        Ok(Frame::default())
     }
 
     /// Scans ahead until the requested frame is found or its scope closes.

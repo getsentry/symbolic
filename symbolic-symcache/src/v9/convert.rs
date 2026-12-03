@@ -27,11 +27,10 @@ impl raw::Size {
 impl raw::ValueBits {
     #[inline(always)]
     pub fn from_di(vb: Option<di::ValueBits>) -> Self {
-        match vb {
-            Some(vb) if let (Ok(size), Ok(offset)) = (vb.size.try_into(), vb.offset.try_into()) => {
-                raw::ValueBits { size, offset }
-            }
-            Some(_) | None => raw::ValueBits {
+        // Not using an `if let` guard here: OSS-Fuzz builds with an older nightly.
+        match vb.and_then(|vb| Some((vb.size.try_into().ok()?, vb.offset.try_into().ok()?))) {
+            Some((size, offset)) => raw::ValueBits { size, offset },
+            None => raw::ValueBits {
                 size: u16::MAX,
                 offset: u16::MAX,
             },

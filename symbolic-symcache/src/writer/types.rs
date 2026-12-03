@@ -267,7 +267,7 @@ where
                     .insert(resolved.ty_ref, ResolvedState::Stored(idx));
                 // The state here just got finalized, but it should've been already marked as
                 // pending before.
-                std::debug_assert_matches!(_r, Some(ResolvedState::Pending));
+                debug_assert!(matches!(_r, Some(ResolvedState::Pending)));
             }
         }
 
