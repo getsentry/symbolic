@@ -81,6 +81,8 @@ sourcebundle = [
 js = ["dep:memchr"]
 # WASM processing
 wasm = ["dwarf", "wasmparser"]
+# WASM SourceMap processing
+wasm-sourcemap = ["wasm", "dep:sourcemap"]
 
 [dependencies]
 bitflags = { workspace = true }
@@ -104,6 +106,7 @@ scroll = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
+sourcemap = { workspace = true, optional = true }
 srcsrv = { version = "0.2", optional = true }
 symbolic-common = { version = "14.0.0-alpha.5", path = "../symbolic-common" }
 symbolic-ppdb = { version = "14.0.0-alpha.5", path = "../symbolic-ppdb", optional = true }
