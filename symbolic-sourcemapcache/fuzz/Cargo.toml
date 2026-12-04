@@ -1,6 +1,6 @@
 [package]
 name = "symbolic-sourcemapcache-fuzz"
-version = "14.0.0-alpha.5"
+version = "14.0.0-alpha.6"
 authors = ["Sentry <hello@sentry.io>"]
 license = "MIT"
 publish = false
