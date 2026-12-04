@@ -147,18 +147,7 @@ impl<'data> ElfObject<'data> {
         let mut obj =
             elf::Elf::lazy_parse(header).map_err(|_| ElfError::new("cannot parse ELF header"))?;
 
-        let ctx = Ctx {
-            container: if obj.is_64 {
-                Container::Big
-            } else {
-                Container::Little
-            },
-            le: if obj.little_endian {
-                scroll::Endian::Little
-            } else {
-                scroll::Endian::Big
-            },
-        };
+        let ctx = elf_ctx(&obj);
 
         macro_rules! return_partial_on_err {
             ($parse_func:expr) => {
@@ -752,10 +741,23 @@ impl<'data> ElfObject<'data> {
         // In that case, search for a note section (SHT_NOTE). We are looking for a
         // note within the ".note.gnu.build-id" section. Again, swallow all errors
         // and fall through if reading the section is not possible.
-        if let Some(mut notes) = self
-            .elf
-            .iter_note_sections(self.data, Some(".note.gnu.build-id"))
-        {
+        //
+        // `goblin`'s `iter_note_sections` can't filter by name here, since it resolves section
+        // names with `Strtab::get_at`, which always fails on our unparsed string tables.
+        for header in &self.elf.section_headers {
+            if header.sh_type != elf::section_header::SHT_NOTE
+                || strtab_get(&self.elf.shdr_strtab, header.sh_name) != Some(".note.gnu.build-id")
+            {
+                continue;
+            }
+
+            let offset = header.sh_offset as usize;
+            let mut notes = elf::note::NoteDataIterator {
+                data: self.data,
+                offset,
+                size: offset.saturating_add(header.sh_size as usize),
+                ctx: (header.sh_addralign as usize, elf_ctx(&self.elf)),
+            };
             while let Some(Ok(note)) = notes.next() {
                 if note.n_type == elf::note::NT_GNU_BUILD_ID {
                     return Some(note.desc);
@@ -1129,6 +1131,22 @@ pub struct DebugLinkError<'data> {
     pub kind: DebugLinkErrorKind,
     /// The original data of the debug section.
     pub data: Cow<'data, [u8]>,
+}
+
+/// The `goblin` parsing context for an ELF object, from its class and endianness.
+fn elf_ctx(elf: &elf::Elf<'_>) -> Ctx {
+    Ctx {
+        container: if elf.is_64 {
+            Container::Big
+        } else {
+            Container::Little
+        },
+        le: if elf.little_endian {
+            scroll::Endian::Little
+        } else {
+            scroll::Endian::Big
+        },
+    }
 }
 
 /// Creates a string table over `data[offset..offset + len]` without pre-parsing it.

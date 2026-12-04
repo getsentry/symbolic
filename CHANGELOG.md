@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Read ELF build IDs from the `.note.gnu.build-id` section again when the file has no `PT_NOTE` program header. 14.0.0-alpha.6 returned no code ID and a wrong debug ID for such files. ([#1223](https://github.com/getsentry/symbolic/pull/1223))
+
 ## 14.0.0-alpha.6
 
 **Breaking Changes**
