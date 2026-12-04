@@ -530,6 +530,46 @@ fn test_elf_debug() -> Result<(), Error> {
     Ok(())
 }
 
+/// Some toolchains emit the build ID only in the `.note.gnu.build-id` section and not in a
+/// `PT_NOTE` program header.
+#[test]
+fn test_elf_build_id_from_note_section() -> Result<(), Error> {
+    const PT_NULL: u32 = 0;
+    const PT_NOTE: u32 = 4;
+
+    for name in ["linux/crash", "linux/crash.debug"] {
+        let mut data = std::fs::read(fixture(name))?;
+
+        // Turn every `PT_NOTE` program header of this 64-bit little-endian ELF into `PT_NULL`.
+        let phoff = u64::from_le_bytes(data[0x20..0x28].try_into()?) as usize;
+        let phentsize = u16::from_le_bytes(data[0x36..0x38].try_into()?) as usize;
+        let phnum = u16::from_le_bytes(data[0x38..0x3a].try_into()?) as usize;
+        let mut patched = 0;
+        for i in 0..phnum {
+            let p_type = &mut data[phoff + i * phentsize..][..4];
+            if u32::from_le_bytes((&*p_type).try_into()?) == PT_NOTE {
+                p_type.copy_from_slice(&PT_NULL.to_le_bytes());
+                patched += 1;
+            }
+        }
+        assert_eq!(patched, 1, "{name}");
+
+        let object = ElfObject::parse(&data)?;
+        assert_eq!(
+            object.code_id().map(|id| id.to_string()).as_deref(),
+            Some("f1c3bcc0279865fe3058404b2831d9e64135386c"),
+            "{name}"
+        );
+        assert_eq!(
+            object.debug_id().to_string(),
+            "c0bcc3f1-9827-fe65-3058-404b2831d9e6",
+            "{name}"
+        );
+    }
+
+    Ok(())
+}
+
 #[test]
 fn test_elf_split_debug_info_empty_eh_frame_section() -> Result<(), Error> {
     let code = ByteView::open(fixture("linux/arm32/empty-eh-frame/executable"))?;
