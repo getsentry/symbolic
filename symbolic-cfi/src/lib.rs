@@ -1127,9 +1127,11 @@ impl<W: Write> AsciiCfiWriter<W> {
                     break;
                 };
 
-                let unwind_info = exception_data
-                    .get_unwind_info(next, sections)
-                    .map_err(|e| CfiError::new(CfiErrorKind::BadDebugInfo, e))?;
+                // Unwind info that cannot be read (e.g. an unsupported version) only affects this
+                // function. Other functions in this object file can be valid, so skip it.
+                let Ok(unwind_info) = exception_data.get_unwind_info(next, sections) else {
+                    continue 'functions;
+                };
 
                 unwind_codes.clear();
                 for code_result in unwind_info.unwind_codes() {
