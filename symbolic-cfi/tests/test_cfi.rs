@@ -163,6 +163,30 @@ fn cfi_from_pe_arm64() -> Result<(), Error> {
 }
 
 #[test]
+fn cfi_from_pe_unreadable_unwind_info_skips_only_that_function() -> Result<(), Error> {
+    // The unwind info of the function at RVA 0x1190 (file offset 0x2008, not shared with any other
+    // function) is changed from version 1 to the unsupported version 3.
+    const UNWIND_INFO_OFFSET: usize = 0x2008;
+
+    let mut data = std::fs::read(fixture("windows/CrashWithException.exe"))?;
+    assert_eq!(data[UNWIND_INFO_OFFSET] & 0x7, 1);
+    data[UNWIND_INFO_OFFSET] = (data[UNWIND_INFO_OFFSET] & !0x7) | 3;
+
+    let object = Object::parse(&data)?;
+    let buf: Vec<u8> = AsciiCfiWriter::transform(&object)?;
+    let cfi = str::from_utf8(&buf)?;
+
+    // 41 functions in the unpatched file, minus the one with unreadable unwind info.
+    assert_eq!(cfi.matches("STACK CFI INIT").count(), 40);
+    assert!(!cfi.contains("STACK CFI INIT 1190 "));
+    // Functions before and after the unreadable one are still present.
+    assert!(cfi.contains("STACK CFI INIT 1170 "));
+    assert!(cfi.contains("STACK CFI INIT 11bc "));
+
+    Ok(())
+}
+
+#[test]
 fn cfi_process_pe_self_loop_terminates() {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
