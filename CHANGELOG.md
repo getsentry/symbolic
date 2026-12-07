@@ -4,7 +4,7 @@
 
 **Fixes**
 
-- Skip only the affected function in `AsciiCfiWriter` when the unwind info of an ARM64 PE function cannot be read, instead of aborting CFI generation for the rest of the module.
+- Skip only the affected function in `AsciiCfiWriter` when the unwind info of an ARM64 PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1225](https://github.com/getsentry/symbolic/pull/1225))
 
 ## 14.0.0-alpha.6
 
