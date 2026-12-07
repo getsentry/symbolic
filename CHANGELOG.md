@@ -4,7 +4,7 @@
 
 **Fixes**
 
-- Skip only the affected function in `AsciiCfiWriter` when the unwind info of a PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1222](https://github.com/getsentry/symbolic/issues/1222))
+- Skip only the affected function in `AsciiCfiWriter` when the unwind info of a PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1224](https://github.com/getsentry/symbolic/pull/1224))
 
 ## 14.0.0-alpha.6
 
