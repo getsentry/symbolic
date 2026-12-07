@@ -1510,8 +1510,11 @@ impl<W: Write> AsciiCfiWriter<W> {
             if let Some(unwind_info_result) =
                 exception_data.get_unwind_info_arm64(function, sections)
             {
-                let unwind_info =
-                    unwind_info_result.map_err(|e| CfiError::new(CfiErrorKind::BadDebugInfo, e))?;
+                // Other functions in this object file can be valid, so swallow the error and
+                // continue with the next function.
+                let Ok(unwind_info) = unwind_info_result else {
+                    continue 'functions;
+                };
                 unwind_codes.clear();
 
                 let Ok(codes_iter) = unwind_info.unwind_codes(0) else {

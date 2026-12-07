@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Skip only the affected function in `AsciiCfiWriter` when the unwind info of an ARM64 PE function cannot be read, instead of aborting CFI generation for the rest of the module.
+
 ## 14.0.0-alpha.6
 
 **Breaking Changes**

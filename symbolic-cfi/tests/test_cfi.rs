@@ -163,6 +163,34 @@ fn cfi_from_pe_arm64() -> Result<(), Error> {
 }
 
 #[test]
+fn cfi_from_pe_arm64_unreadable_unwind_info_skips_only_that_function() -> Result<(), Error> {
+    // The `.pdata` entry of the function at RVA 0x1050 (file offset 0x2ee10) references its xdata
+    // record by RVA. Point that RVA outside of every section, so the unwind info cannot be read.
+    const PDATA_UNWIND_OFFSET: usize = 0x2ee14;
+
+    let mut data = std::fs::read(fixture("windows/arm64/test.exe"))?;
+    assert_eq!(
+        data[PDATA_UNWIND_OFFSET..PDATA_UNWIND_OFFSET + 4],
+        [0xfc, 0xd5, 0x02, 0x00]
+    );
+    data[PDATA_UNWIND_OFFSET..PDATA_UNWIND_OFFSET + 4]
+        .copy_from_slice(&0xffff_fff8u32.to_le_bytes());
+
+    let object = Object::parse(&data)?;
+    let buf: Vec<u8> = AsciiCfiWriter::transform(&object)?;
+    let cfi = str::from_utf8(&buf)?;
+
+    // 245 functions in the unpatched file, minus the one with unreadable unwind info.
+    assert_eq!(cfi.matches("STACK CFI INIT").count(), 244);
+    assert!(!cfi.contains("STACK CFI INIT 1050 "));
+    // Functions before and after the unreadable one are still present.
+    assert!(cfi.contains("STACK CFI INIT 1000 "));
+    assert!(cfi.contains("STACK CFI INIT 10090 "));
+
+    Ok(())
+}
+
+#[test]
 fn cfi_process_pe_self_loop_terminates() {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
