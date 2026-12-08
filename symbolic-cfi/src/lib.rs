@@ -784,7 +784,11 @@ impl<W: Write> AsciiCfiWriter<W> {
         // Interpret all DWARF instructions of this Frame Description Entry. This gives us an unwind
         // table that contains rules for retrieving registers at every instruction address. These
         // rules can directly be transcribed to breakpad STACK CFI records.
-        let mut table = fde.rows(&info.section, &info.bases, ctx)?;
+        // An FDE whose instructions cannot be evaluated is skipped, so that it does not abort
+        // the processing of the entire file.
+        let Ok(mut table) = fde.rows(&info.section, &info.bases, ctx) else {
+            return Ok(());
+        };
 
         // Collect all rows first, as we need to know the final end address in order to write the
         // CFI INIT record describing the extent of the whole unwind table.
@@ -796,7 +800,7 @@ impl<W: Write> AsciiCfiWriter<W> {
                 Err(GimliError::UnknownCallFrameInstruction(_)) => continue,
                 // NOTE: Temporary workaround for https://github.com/gimli-rs/gimli/pull/487
                 Err(GimliError::TooManyRegisterRules) => continue,
-                Err(e) => return Err(e.into()),
+                Err(_) => return Ok(()),
             }
         }
 

@@ -6,6 +6,7 @@
 
 - Skip only the affected function in `AsciiCfiWriter` when the unwind info of a PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1224](https://github.com/getsentry/symbolic/pull/1224))
 - Skip only the affected function in `AsciiCfiWriter` when the unwind info of an ARM64 PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1225](https://github.com/getsentry/symbolic/pull/1225))
+- Skip only the affected FDE in `AsciiCfiWriter` when its DWARF call frame instructions cannot be evaluated, instead of aborting CFI generation for the rest of the module.
 
 ## 14.0.0-alpha.6
 
