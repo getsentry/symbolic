@@ -5,17 +5,10 @@ use std::error::Error;
 use std::ffi::CStr;
 use std::fmt;
 
-use core::cmp;
 use flate2::{Decompress, FlushDecompress};
-use goblin::elf::SectionHeader;
 use goblin::elf::compression_header::{CompressionHeader, ELFCOMPRESS_ZLIB};
+use goblin::elf::{self, SectionHeader};
 use goblin::elf64::sym::SymIterator;
-use goblin::strtab::Strtab;
-use goblin::{
-    container::{Container, Ctx},
-    elf, strtab,
-};
-use scroll::Pread;
 use thiserror::Error;
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId, Uuid};
@@ -23,6 +16,10 @@ use symbolic_common::{Arch, AsSelf, CodeId, DebugId, Uuid};
 use crate::ParseObjectOptions;
 use crate::base::*;
 use crate::dwarf::{Dwarf, DwarfDebugSession, DwarfError, DwarfSection, Endian};
+
+use self::parse::{Elf, LazyStrtab};
+
+mod parse;
 
 const UUID_SIZE: usize = 16;
 const PAGE_SIZE: usize = 4096;
@@ -68,7 +65,7 @@ impl ElfError {
 
 /// Executable and Linkable Format, used for executables and libraries on Linux.
 pub struct ElfObject<'data> {
-    elf: elf::Elf<'data>,
+    elf: Elf<'data>,
     data: &'data [u8],
     is_malformed: bool,
     max_decompressed_section_size: Option<usize>,
@@ -81,276 +78,16 @@ impl<'data> ElfObject<'data> {
             .is_some_and(|data| data == elf::header::ELFMAG)
     }
 
-    // Pulled from https://github.com/m4b/goblin/blob/master/src/elf/mod.rs#L393-L424 as it
-    // currently isn't public, but we need this to parse an ELF.
-    fn gnu_hash_len(bytes: &[u8], offset: usize, ctx: Ctx) -> goblin::error::Result<usize> {
-        let buckets_num = bytes.pread_with::<u32>(offset, ctx.le)? as usize;
-        let min_chain = bytes.pread_with::<u32>(offset + 4, ctx.le)? as usize;
-        let bloom_size = bytes.pread_with::<u32>(offset + 8, ctx.le)? as usize;
-        // We could handle min_chain==0 if we really had to, but it shouldn't happen.
-        if buckets_num == 0 || min_chain == 0 || bloom_size == 0 {
-            return Err(goblin::error::Error::Malformed(format!(
-                "Invalid DT_GNU_HASH: buckets_num={buckets_num} min_chain={min_chain} bloom_size={bloom_size}"
-            )));
-        }
-        // Find the last bucket.
-        let buckets_offset = offset + 16 + bloom_size * if ctx.container.is_big() { 8 } else { 4 };
-        let mut max_chain = 0;
-        for bucket in 0..buckets_num {
-            let chain = bytes.pread_with::<u32>(buckets_offset + bucket * 4, ctx.le)? as usize;
-            if max_chain < chain {
-                max_chain = chain;
-            }
-        }
-        if max_chain < min_chain {
-            return Ok(0);
-        }
-        // Find the last chain within the bucket.
-        let mut chain_offset = buckets_offset + buckets_num * 4 + (max_chain - min_chain) * 4;
-        loop {
-            let hash = bytes.pread_with::<u32>(chain_offset, ctx.le)?;
-            max_chain += 1;
-            chain_offset += 4;
-            if hash & 1 != 0 {
-                return Ok(max_chain);
-            }
-        }
-    }
-
-    // Pulled from https://github.com/m4b/goblin/blob/master/src/elf/mod.rs#L426-L434 as it
-    // currently isn't public, but we need this to parse an ELF.
-    fn hash_len(
-        bytes: &[u8],
-        offset: usize,
-        machine: u16,
-        ctx: Ctx,
-    ) -> goblin::error::Result<usize> {
-        // Based on readelf code.
-        let nchain = if (machine == elf::header::EM_FAKE_ALPHA || machine == elf::header::EM_S390)
-            && ctx.container.is_big()
-        {
-            bytes.pread_with::<u64>(offset.saturating_add(4), ctx.le)? as usize
-        } else {
-            bytes.pread_with::<u32>(offset.saturating_add(4), ctx.le)? as usize
-        };
-        Ok(nchain)
-    }
-
     /// Tries to parse an ELF object from the given slice.
     ///
     /// Will return a partially parsed ELF object
     /// if at least the program and section headers can be parsed.
     pub fn parse_with_opts(data: &'data [u8], opts: ParseObjectOptions) -> Result<Self, ElfError> {
-        let header =
-            elf::Elf::parse_header(data).map_err(|_| ElfError::new("ELF header unreadable"))?;
-        // dummy Elf with only header
-        let mut obj =
-            elf::Elf::lazy_parse(header).map_err(|_| ElfError::new("cannot parse ELF header"))?;
-
-        let ctx = Ctx {
-            container: if obj.is_64 {
-                Container::Big
-            } else {
-                Container::Little
-            },
-            le: if obj.little_endian {
-                scroll::Endian::Little
-            } else {
-                scroll::Endian::Big
-            },
-        };
-
-        macro_rules! return_partial_on_err {
-            ($parse_func:expr) => {
-                if let Ok(expected) = $parse_func {
-                    expected
-                } else {
-                    // does this snapshot?
-                    return Ok(ElfObject {
-                        elf: obj,
-                        data,
-                        is_malformed: true,
-                        max_decompressed_section_size: opts.max_decompressed_section_size,
-                    });
-                }
-            };
-        }
-
-        obj.program_headers =
-            elf::ProgramHeader::parse(data, header.e_phoff as usize, header.e_phnum as usize, ctx)
-                .map_err(|_| ElfError::new("unable to parse program headers"))?;
-
-        for ph in &obj.program_headers {
-            if ph.p_type == elf::program_header::PT_INTERP && ph.p_filesz != 0 {
-                let count = (ph.p_filesz - 1) as usize;
-                let offset = ph.p_offset as usize;
-                obj.interpreter = data
-                    .pread_with::<&str>(offset, ::scroll::ctx::StrCtx::Length(count))
-                    .ok();
-            }
-        }
-
-        obj.section_headers =
-            SectionHeader::parse(data, header.e_shoff as usize, header.e_shnum as usize, ctx)
-                .map_err(|_| ElfError::new("unable to parse section headers"))?;
-
-        let get_strtab = |section_headers: &[SectionHeader], section_idx: usize| {
-            if section_idx >= section_headers.len() {
-                // FIXME: warn! here
-                Ok(Default::default())
-            } else {
-                let shdr = &section_headers[section_idx];
-                shdr.check_size(data.len())?;
-                strtab_unparsed(data, shdr.sh_offset as usize, shdr.sh_size as usize, 0x0)
-            }
-        };
-
-        let strtab_idx = header.e_shstrndx as usize;
-        obj.shdr_strtab = return_partial_on_err!(get_strtab(&obj.section_headers, strtab_idx));
-
-        obj.syms = elf::Symtab::default();
-        obj.strtab = Strtab::default();
-        for shdr in &obj.section_headers {
-            if shdr.sh_type == elf::section_header::SHT_SYMTAB {
-                let count = shdr.sh_size.checked_div(shdr.sh_entsize).unwrap_or(0);
-                obj.syms = return_partial_on_err!(elf::Symtab::parse(
-                    data,
-                    shdr.sh_offset as usize,
-                    count as usize,
-                    ctx
-                ));
-
-                obj.strtab =
-                    return_partial_on_err!(get_strtab(&obj.section_headers, shdr.sh_link as usize));
-            }
-        }
-
-        obj.soname = None;
-        // Not used by `symbolic` -> currently not filled in.
-        obj.libraries = vec![];
-        obj.dynsyms = elf::Symtab::default();
-        obj.dynrelas = elf::RelocSection::default();
-        obj.dynrels = elf::RelocSection::default();
-        obj.pltrelocs = elf::RelocSection::default();
-        obj.dynstrtab = Strtab::default();
-        let dynamic = return_partial_on_err!(elf::Dynamic::parse(data, &obj.program_headers, ctx));
-        if let Some(ref dynamic) = dynamic {
-            let dyn_info = &dynamic.info;
-            obj.dynstrtab =
-                return_partial_on_err!(strtab_unparsed(data, dyn_info.strtab, dyn_info.strsz, 0x0));
-
-            if dyn_info.soname != 0 {
-                // FIXME: warn! here
-                obj.soname = strtab_get(&obj.dynstrtab, dyn_info.soname);
-            }
-            // parse the dynamic relocations
-            obj.dynrelas = return_partial_on_err!(elf::RelocSection::parse(
-                data,
-                dyn_info.rela,
-                dyn_info.relasz,
-                true,
-                ctx
-            ));
-            obj.dynrels = return_partial_on_err!(elf::RelocSection::parse(
-                data,
-                dyn_info.rel,
-                dyn_info.relsz,
-                false,
-                ctx
-            ));
-            let is_rela = dyn_info.pltrel == elf::dynamic::DT_RELA;
-            obj.pltrelocs = return_partial_on_err!(elf::RelocSection::parse(
-                data,
-                dyn_info.jmprel,
-                dyn_info.pltrelsz,
-                is_rela,
-                ctx
-            ));
-
-            let mut num_syms = if let Some(gnu_hash) = dyn_info.gnu_hash {
-                return_partial_on_err!(ElfObject::gnu_hash_len(data, gnu_hash as usize, ctx))
-            } else if let Some(hash) = dyn_info.hash {
-                return_partial_on_err!(ElfObject::hash_len(
-                    data,
-                    hash as usize,
-                    header.e_machine,
-                    ctx
-                ))
-            } else {
-                0
-            };
-            let max_reloc_sym = obj
-                .dynrelas
-                .iter()
-                .chain(obj.dynrels.iter())
-                .chain(obj.pltrelocs.iter())
-                .fold(0, |num, reloc| cmp::max(num, reloc.r_sym));
-            if max_reloc_sym != 0 {
-                num_syms = cmp::max(num_syms, max_reloc_sym + 1);
-            }
-
-            obj.dynsyms =
-                return_partial_on_err!(elf::Symtab::parse(data, dyn_info.symtab, num_syms, ctx));
-        }
-
-        // If the dynamic symbol table is empty, try finding a SHT_DYNSYM section in the section headers.
-        // See https://refspecs.linuxfoundation.org/LSB_2.1.0/LSB-Core-generic/LSB-Core-generic/elftypes.html:
-        //
-        // > This section holds a minimal set of symbols adequate for dynamic linking. See also SHT_SYMTAB. Currently, an object file may have either a section of SHT_SYMTAB type or a section of SHT_DYNSYM type, but not both.
-        if obj.dynsyms.is_empty()
-            && let Some(shdr) = obj
-                .section_headers
-                .iter()
-                .find(|h| h.sh_type == elf::section_header::SHT_DYNSYM)
-        {
-            let count = shdr.sh_size.checked_div(shdr.sh_entsize).unwrap_or(0);
-            obj.dynsyms = return_partial_on_err!(elf::Symtab::parse(
-                data,
-                shdr.sh_offset as usize,
-                count as usize,
-                ctx
-            ));
-
-            obj.dynstrtab =
-                return_partial_on_err!(get_strtab(&obj.section_headers, shdr.sh_link as usize));
-        }
-
-        obj.shdr_relocs = vec![];
-        for (idx, section) in obj.section_headers.iter().enumerate() {
-            let is_rela = section.sh_type == elf::section_header::SHT_RELA;
-            if is_rela || section.sh_type == elf::section_header::SHT_REL {
-                return_partial_on_err!(section.check_size(data.len()));
-                let sh_relocs = return_partial_on_err!(elf::RelocSection::parse(
-                    data,
-                    section.sh_offset as usize,
-                    section.sh_size as usize,
-                    is_rela,
-                    ctx,
-                ));
-                obj.shdr_relocs.push((idx, sh_relocs));
-            }
-        }
-
-        obj.versym = return_partial_on_err!(elf::symver::VersymSection::parse(
+        let (elf, is_malformed) = Elf::parse(data)?;
+        Ok(Self {
+            elf,
             data,
-            &obj.section_headers,
-            ctx
-        ));
-        obj.verdef = return_partial_on_err!(elf::symver::VerdefSection::parse(
-            data,
-            &obj.section_headers,
-            ctx
-        ));
-        obj.verneed = return_partial_on_err!(elf::symver::VerneedSection::parse(
-            data,
-            &obj.section_headers,
-            ctx
-        ));
-
-        Ok(ElfObject {
-            elf: obj,
-            data,
-            is_malformed: false,
+            is_malformed,
             max_decompressed_section_size: opts.max_decompressed_section_size,
         })
     }
@@ -641,9 +378,7 @@ impl<'data> ElfObject<'data> {
                 &section_data[12..],
             )
         } else {
-            let container = self.elf.header.container().ok()?;
-            let endianness = self.elf.header.endianness().ok()?;
-            let context = Ctx::new(container, endianness);
+            let context = self.elf.ctx;
 
             let compression = CompressionHeader::parse(section_data, 0, context).ok()?;
             let ty = match compression.ch_type {
@@ -686,7 +421,7 @@ impl<'data> ElfObject<'data> {
                 continue;
             }
 
-            if let Some(section_name) = strtab_get(&self.elf.shdr_strtab, header.sh_name) {
+            if let Some(section_name) = self.elf.shdr_strtab.get(header.sh_name) {
                 let offset = header.sh_offset as usize;
                 if offset == 0 {
                     // We're defensive here. On darwin, dsymutil leaves phantom section headers
@@ -740,11 +475,10 @@ impl<'data> ElfObject<'data> {
         // First, search the note program headers (PT_NOTE) for a NT_GNU_BUILD_ID.
         // We swallow all errors during this process and simply fall back to the
         // next method below.
-        if let Some(mut notes) = self.elf.iter_note_headers(self.data) {
-            while let Some(Ok(note)) = notes.next() {
-                if note.n_type == elf::note::NT_GNU_BUILD_ID {
-                    return Some(note.desc);
-                }
+        let mut notes = self.elf.iter_note_headers(self.data);
+        while let Some(Ok(note)) = notes.next() {
+            if note.n_type == elf::note::NT_GNU_BUILD_ID {
+                return Some(note.desc);
             }
         }
 
@@ -752,14 +486,10 @@ impl<'data> ElfObject<'data> {
         // In that case, search for a note section (SHT_NOTE). We are looking for a
         // note within the ".note.gnu.build-id" section. Again, swallow all errors
         // and fall through if reading the section is not possible.
-        if let Some(mut notes) = self
-            .elf
-            .iter_note_sections(self.data, Some(".note.gnu.build-id"))
-        {
-            while let Some(Ok(note)) = notes.next() {
-                if note.n_type == elf::note::NT_GNU_BUILD_ID {
-                    return Some(note.desc);
-                }
+        let mut notes = self.elf.iter_note_sections(self.data, ".note.gnu.build-id");
+        while let Some(Ok(note)) = notes.next() {
+            if note.n_type == elf::note::NT_GNU_BUILD_ID {
+                return Some(note.desc);
             }
         }
 
@@ -788,7 +518,7 @@ impl<'data> ElfObject<'data> {
         let len = std::cmp::min(identifier.len(), UUID_SIZE);
         data[0..len].copy_from_slice(&identifier[0..len]);
 
-        if self.elf.little_endian {
+        if self.elf.ctx.le.is_little() {
             // The file ELF file targets a little endian architecture. Convert to
             // network byte order (big endian) to match the Breakpad processor's
             // expectations. For big endian object files, this is not needed.
@@ -903,7 +633,7 @@ impl<'data: 'object, 'object> ObjectLike<'data, 'object> for ElfObject<'data> {
 
 impl<'data> Dwarf<'data> for ElfObject<'data> {
     fn endianity(&self) -> Endian {
-        if self.elf.little_endian {
+        if self.elf.ctx.le.is_little() {
             Endian::Little
         } else {
             Endian::Big
@@ -932,9 +662,9 @@ impl<'data> Dwarf<'data> for ElfObject<'data> {
 /// Returned by [`ElfObject::symbols`].
 pub struct ElfSymbolIterator<'data, 'object> {
     symbols: elf::sym::SymIterator<'data>,
-    strtab: &'object strtab::Strtab<'data>,
+    strtab: &'object LazyStrtab<'data>,
     dynamic_symbols: elf::sym::SymIterator<'data>,
-    dynamic_strtab: &'object strtab::Strtab<'data>,
+    dynamic_strtab: &'object LazyStrtab<'data>,
     sections: &'object [elf::SectionHeader],
     load_addr: u64,
 }
@@ -945,7 +675,7 @@ impl<'data> Iterator for ElfSymbolIterator<'data, '_> {
     fn next(&mut self) -> Option<Self::Item> {
         fn get_symbols<'data>(
             symbols: &mut SymIterator,
-            strtab: &Strtab<'data>,
+            strtab: &LazyStrtab<'data>,
             load_addr: u64,
             sections: &[SectionHeader],
         ) -> Option<Symbol<'data>> {
@@ -971,7 +701,7 @@ impl<'data> Iterator for ElfSymbolIterator<'data, '_> {
                     continue;
                 }
 
-                let name = strtab_get(strtab, symbol.st_name).map(Cow::Borrowed);
+                let name = strtab.get(symbol.st_name).map(Cow::Borrowed);
 
                 return Some(Symbol {
                     name,
@@ -1129,30 +859,4 @@ pub struct DebugLinkError<'data> {
     pub kind: DebugLinkErrorKind,
     /// The original data of the debug section.
     pub data: Cow<'data, [u8]>,
-}
-
-/// Creates a string table over `data[offset..offset + len]` without pre-parsing it.
-///
-/// `Strtab::parse` allocates an index entry per string up front. Section headers can point several
-/// string tables at the same bytes, so pre-parsing lets a small file allocate many times its size.
-fn strtab_unparsed(
-    data: &[u8],
-    offset: usize,
-    len: usize,
-    delim: u8,
-) -> goblin::error::Result<Strtab<'_>> {
-    offset
-        .checked_add(len)
-        .and_then(|end| data.get(offset..end))
-        .map(|bytes| Strtab::new(bytes, delim))
-        .ok_or_else(|| goblin::error::Error::Malformed("string table out of bounds".into()))
-}
-
-/// Looks up the string at `offset` in a string table created by [`strtab_unparsed`].
-fn strtab_get<'data>(strtab: &Strtab<'data>, offset: usize) -> Option<&'data str> {
-    #[expect(
-        deprecated,
-        reason = "`Strtab::get_at` only works on pre-parsed tables, and `get_unsafe` panics on invalid UTF-8."
-    )]
-    strtab.get(offset)?.ok()
 }

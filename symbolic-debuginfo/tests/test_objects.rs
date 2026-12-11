@@ -3,6 +3,8 @@ use std::ffi::CString;
 use std::fmt;
 use std::io::BufWriter;
 
+use goblin::elf::Header;
+use scroll::{Pread, Pwrite};
 use symbolic_common::{ByteView, Language};
 use symbolic_debuginfo::ObjectDebugSession;
 use symbolic_debuginfo::dwarf::DwarfErrorKind;
@@ -498,6 +500,23 @@ fn test_elf_executable() -> Result<(), Error> {
     )
     "#);
 
+    Ok(())
+}
+
+#[test]
+fn test_elf_build_id_from_note_section() -> Result<(), Error> {
+    let mut data = std::fs::read(fixture("linux/crash"))?;
+    let code_id = ElfObject::parse(&data)?.code_id().unwrap();
+
+    // Hide all program headers, where the `code_id` is parsed from, on second lookup the code id
+    // must now be parsed from the notes section.
+    let mut header: Header = data.pread(0)?;
+    header.e_phnum = 0;
+    data.pwrite(header, 0)?;
+
+    let object = ElfObject::parse(&data)?;
+    assert!(!object.is_malformed());
+    assert_eq!(object.code_id(), Some(code_id));
     Ok(())
 }
 
