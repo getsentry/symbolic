@@ -7,7 +7,7 @@
 
 use std::borrow::Cow;
 use std::collections::hash_map::Entry;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::marker::PhantomData;
@@ -607,7 +607,7 @@ struct RegularSubProgram<'a> {
     index: usize,
     depth: isize,
     builders: Vec<(Range, FunctionBuilder<'a>)>,
-    variables: Vec<ParsedVariable<'a>>,
+    variables: Variables<'a>,
     language: Language,
     frame_base: Option<FrameBase>,
 }
@@ -617,7 +617,7 @@ struct InlinedSubProgram<'a> {
     relative_list_depth: isize,
     ranges: Vec<Range>,
     owning_function_idx: usize,
-    variables: Vec<ParsedVariable<'a>>,
+    variables: Variables<'a>,
     name: Name<'a>,
     call_file: FileInfo<'a>,
     call_line: u64,
@@ -678,10 +678,10 @@ impl<'a> InProgressSubProgram<'a> {
         match self {
             InProgressSubProgram::Deadcode(_) => Ok(()),
             InProgressSubProgram::Regular(mut p) => {
-                merge_same_origin(&mut p.variables);
+                let variables = p.variables.finish();
 
                 for (range, builder) in p.builders.iter_mut() {
-                    for variable in &p.variables {
+                    for variable in &variables {
                         if let Some(variable) = dwarf_unit.variable_for_range(variable, *range) {
                             builder.add_variable(variable);
                         }
@@ -710,8 +710,8 @@ impl<'a> InProgressSubProgram<'a> {
 
             // Inlinees don't output anything directly, they just contribute to the running list
             // of function builders.
-            InProgressSubProgram::Inlined(mut p) => {
-                merge_same_origin(&mut p.variables);
+            InProgressSubProgram::Inlined(p) => {
+                let parsed_variables = p.variables.finish();
 
                 let Some(builders) = function_stack[p.owning_function_idx].own_builder_mut() else {
                     return Err(FunctionBuilderErrorKind::TooManyInlineeNestings.into());
@@ -737,8 +737,7 @@ impl<'a> InProgressSubProgram<'a> {
 
                     let address = offset(range.begin, dwarf_unit.inner.info.address_offset);
                     let size = range.end - range.begin;
-                    let variables = p
-                        .variables
+                    let variables = parsed_variables
                         .iter()
                         .filter_map(|variable| dwarf_unit.variable_for_range(variable, *range))
                         .collect();
@@ -1212,7 +1211,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
             index,
             depth,
             builders,
-            variables: vec![],
+            variables: Variables::default(),
             language,
             frame_base: self.parse_frame_base(&entry),
         }))
@@ -1267,7 +1266,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
             relative_list_depth,
             ranges,
             owning_function_idx,
-            variables: vec![],
+            variables: Variables::default(),
             name,
             call_file,
             call_line,
@@ -1615,49 +1614,8 @@ struct ParsedVariable<'data> {
     /// The DIE referenced by `DW_AT_abstract_origin` or `DW_AT_specification`, if any.
     ///
     /// Variables of the same function with the same origin describe the same source variable
-    /// and are merged, see [`merge_same_origin`].
+    /// and are merged, see [`Variables`].
     origin: Option<DwarfTypeRef>,
-}
-
-/// Merges the variables of one function that share an origin into the first of them.
-///
-/// GCC may describe one source variable several times within a single function, for example
-/// a parameter once at the top and again inside a `DW_TAG_lexical_block` with a narrower
-/// location list. All of these refer to the same abstract instance through
-/// `DW_AT_abstract_origin`. Lexical blocks are not tracked, so such entries are merged into
-/// one variable here instead of showing up as duplicates.
-///
-/// The first entry keeps its place, name, type and kind, and later entries only add their
-/// locations to it. Variables without an origin are never merged.
-///
-/// This must only see the variables of a single function, inlined or not. Two inlined copies
-/// of the same function share an origin but are separate frames with separate variables.
-fn merge_same_origin(variables: &mut Vec<ParsedVariable<'_>>) {
-    // Nothing can be merged in the common case, which then needs no allocation.
-    if variables.iter().filter(|v| v.origin.is_some()).count() < 2 {
-        return;
-    }
-
-    // Maps an origin to the index in `merged` of the first variable that refers to it.
-    let mut first_by_origin: HashMap<DwarfTypeRef, usize> = HashMap::with_capacity(variables.len());
-    let mut merged = Vec::with_capacity(variables.len());
-
-    for variable in std::mem::take(variables) {
-        let Some(origin) = variable.origin.clone() else {
-            merged.push(variable);
-            continue;
-        };
-
-        match first_by_origin.entry(origin) {
-            Entry::Occupied(entry) => merged[*entry.get()].locations.merge(variable.locations),
-            Entry::Vacant(entry) => {
-                entry.insert(merged.len());
-                merged.push(variable);
-            }
-        }
-    }
-
-    *variables = merged;
 }
 
 /// Return value of [`DwarfUnit::parse_locations`].
@@ -1668,52 +1626,158 @@ enum Locations {
     Many(Vec<(Range, VariableLocation)>),
 }
 
-impl Locations {
-    /// Merges the locations of another description of the same variable into `self`.
+/// The variables of one function, collected while its DIEs are parsed.
+///
+/// GCC may describe one source variable several times within a single function, for example
+/// a parameter once at the top and again inside a `DW_TAG_lexical_block` with a narrower
+/// location list. All of these refer to the same abstract instance through
+/// `DW_AT_abstract_origin`. Lexical blocks are not tracked, so such descriptions are collected
+/// into one variable here instead of showing up as duplicates.
+///
+/// This must only hold the variables of a single function, inlined or not. Two inlined copies
+/// of the same function share an origin but are separate frames with separate variables.
+#[derive(Default)]
+struct Variables<'data> {
+    /// The variables, in the order in which each was first described.
+    list: Vec<ParsedVariable<'data>>,
+    /// The variable that describes each origin.
     ///
-    /// Where both describe the same addresses, the existing locations win, so only the parts of
-    /// `other` that `self` does not cover yet are added. This keeps the ranges sorted and free
-    /// of overlaps.
-    fn merge(&mut self, other: Locations) {
-        // A `Single` applies to the whole enclosing function (see
-        // `DwarfUnit::variable_for_range`). As `self` it already covers everything, and as
-        // `other` it has no range that says where it applies, so there is nothing to merge.
-        let (Locations::Many(existing), Locations::Many(other)) = (&mut *self, other) else {
+    /// Empty, and therefore without an allocation, for functions that have no such variables.
+    by_origin: HashMap<DwarfTypeRef, OriginVariable>,
+}
+
+/// The entry of [`Variables::by_origin`].
+struct OriginVariable {
+    /// The index of the variable in [`Variables::list`].
+    index: usize,
+    /// The addresses the variable has a location for.
+    ///
+    /// Only tracked once the origin is described a second time, which is rare.
+    covered: Option<Coverage>,
+}
+
+impl<'data> Variables<'data> {
+    /// Adds a variable, or adds its locations to the variable with the same origin.
+    ///
+    /// The first description of a variable keeps its name, type and kind. Later descriptions
+    /// only add locations for addresses that have none yet, so the earliest description wins
+    /// where two of them overlap.
+    fn push(&mut self, variable: ParsedVariable<'data>) {
+        let Some(origin) = variable.origin.clone() else {
+            self.list.push(variable);
             return;
         };
 
-        let mut added = Vec::new();
-        for (range, location) in other {
-            let mut cursor = range.begin;
-            for (covered, _) in existing.iter() {
-                if cursor >= range.end || covered.begin >= range.end {
-                    break;
-                }
-                if covered.end <= cursor {
-                    continue;
-                }
-                if covered.begin > cursor {
-                    let uncovered = Range {
-                        begin: cursor,
-                        end: covered.begin,
-                    };
-                    added.push((uncovered, location.clone()));
-                }
-                cursor = cursor.max(covered.end);
+        let first = match self.by_origin.entry(origin) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                entry.insert(OriginVariable {
+                    index: self.list.len(),
+                    covered: None,
+                });
+                self.list.push(variable);
+                return;
             }
-            if cursor < range.end {
-                let uncovered = Range {
-                    begin: cursor,
-                    end: range.end,
-                };
-                added.push((uncovered, location));
+        };
+
+        // A `Single` applies to the whole enclosing function (see
+        // `DwarfUnit::variable_for_range`). As the first description it already covers
+        // everything, and as a later one it has no range that says where it applies, so there
+        // is nothing to add.
+        let (Locations::Many(locations), Locations::Many(other)) =
+            (&mut self.list[first.index].locations, variable.locations)
+        else {
+            return;
+        };
+
+        let covered = first.covered.get_or_insert_with(|| {
+            let mut covered = Coverage::default();
+            for (range, _) in locations.iter() {
+                covered.insert(*range, |_| {});
+            }
+            covered
+        });
+
+        for (range, location) in other {
+            covered.insert(range, |uncovered| {
+                locations.push((uncovered, location.clone()));
+            });
+        }
+    }
+
+    /// Returns the collected variables.
+    fn finish(mut self) -> Vec<ParsedVariable<'data>> {
+        for first in self.by_origin.values() {
+            // Locations from later descriptions were appended, which leaves the list unsorted.
+            if first.covered.is_some()
+                && let Locations::Many(locations) = &mut self.list[first.index].locations
+            {
+                locations.sort_unstable_by_key(|(range, _)| *range);
             }
         }
 
-        if !added.is_empty() {
-            existing.extend(added);
-            existing.sort_unstable_by_key(|(r, _)| *r);
+        self.list
+    }
+}
+
+/// A set of addresses.
+///
+/// The addresses are stored as ranges that neither overlap nor touch: a range that is added
+/// replaces every range it reaches. Adding a range therefore visits each stored range at most
+/// once before removing it, which keeps the total work at `O(n log n)` for `n` added ranges
+/// regardless of how they overlap.
+#[derive(Default)]
+struct Coverage {
+    /// Maps the begin of each range to its end.
+    ranges: BTreeMap<u64, u64>,
+}
+
+impl Coverage {
+    /// Adds `range` and calls `uncovered` for each part of it that was not in the set before.
+    ///
+    /// The parts are reported in ascending order. There is at most one more of them than
+    /// ranges that were replaced.
+    fn insert(&mut self, range: Range, mut uncovered: impl FnMut(Range)) {
+        if range.begin >= range.end {
+            return;
         }
+
+        // The range that replaces `range` and all ranges it reaches.
+        let mut joined = range;
+        // Everything in `range` below this address is in the set.
+        let mut cursor = range.begin;
+
+        // The range that begins at or before `range`, if it reaches it.
+        if let Some((&begin, &end)) = self.ranges.range(..=range.begin).next_back()
+            && end >= range.begin
+        {
+            self.ranges.remove(&begin);
+            joined.begin = begin;
+            joined.end = joined.end.max(end);
+            cursor = end;
+        }
+
+        // The ranges that begin within `range` or directly at its end.
+        while let Some((&begin, &end)) = self.ranges.range(range.begin..=range.end).next() {
+            self.ranges.remove(&begin);
+            if begin > cursor {
+                uncovered(Range {
+                    begin: cursor,
+                    end: begin,
+                });
+            }
+            joined.end = joined.end.max(end);
+            cursor = cursor.max(end);
+        }
+
+        if cursor < range.end {
+            uncovered(Range {
+                begin: cursor,
+                end: range.end,
+            });
+        }
+
+        self.ranges.insert(joined.begin, joined.end);
     }
 }
 
@@ -2473,16 +2537,20 @@ mod tests {
         assert!(table.units[0].get().is_some());
     }
 
-    /// Creates a variable that lives at the CFA in each of the given address ranges.
+    /// Creates a variable with a location list that has one entry per given address range.
+    ///
+    /// The location of every entry is `tag` bytes from the CFA, which tells the descriptions
+    /// of a variable apart after merging.
     fn variable(
         name: &'static str,
         origin: Option<usize>,
+        tag: i64,
         ranges: &[(u64, u64)],
     ) -> ParsedVariable<'static> {
         let locations = ranges
             .iter()
             .map(|&(begin, end)| {
-                let location = VariableLocation::CfaOffset { offset: 0 };
+                let location = VariableLocation::CfaOffset { offset: tag };
                 (Range { begin, end }, location)
             })
             .collect();
@@ -2501,45 +2569,114 @@ mod tests {
         }
     }
 
-    /// Returns the name and address ranges of each variable.
-    fn names_and_ranges(variables: &[ParsedVariable<'_>]) -> Vec<(String, Vec<(u64, u64)>)> {
+    /// The `(begin, end, tag)` of each location of a variable.
+    type TaggedRanges = Vec<(u64, u64, i64)>;
+
+    /// Returns the name and the locations of each variable.
+    fn names_and_locations(variables: Variables<'_>) -> Vec<(String, TaggedRanges)> {
         variables
-            .iter()
+            .finish()
+            .into_iter()
             .map(|variable| {
-                let Locations::Many(locations) = &variable.locations else {
+                let Locations::Many(locations) = variable.locations else {
                     panic!("expected a location list");
                 };
-                let ranges = locations.iter().map(|(r, _)| (r.begin, r.end)).collect();
-                (variable.name.to_string(), ranges)
+                let locations = locations
+                    .into_iter()
+                    .map(|(range, location)| match location {
+                        VariableLocation::CfaOffset { offset } => (range.begin, range.end, offset),
+                        _ => panic!("expected a CFA offset"),
+                    })
+                    .collect();
+                (variable.name.into_owned(), locations)
             })
             .collect()
     }
 
     #[test]
-    fn test_merge_same_origin() {
-        let mut variables = vec![
-            variable("a", Some(1), &[(0, 4)]),
-            variable("shadowed", None, &[(0, 4)]),
-            variable("b", Some(2), &[(0, 4)]),
-            // Overlaps the first `a`, which keeps its locations there.
-            variable("a", Some(1), &[(2, 8)]),
-            // Same name but no origin, so this is a different variable.
-            variable("shadowed", None, &[(4, 8)]),
-            variable("b", Some(2), &[(10, 12)]),
-            variable("c", Some(3), &[(0, 1)]),
-        ];
+    fn test_coverage_insert() {
+        let mut coverage = Coverage::default();
+        let mut insert = |begin, end| {
+            let mut uncovered = Vec::new();
+            coverage.insert(Range { begin, end }, |r| uncovered.push((r.begin, r.end)));
+            uncovered
+        };
 
-        merge_same_origin(&mut variables);
+        assert_eq!(insert(10, 20), [(10, 20)]);
+        assert_eq!(insert(30, 40), [(30, 40)]);
+        // Inside an existing range, and an empty range.
+        assert_eq!(insert(12, 18), []);
+        assert_eq!(insert(25, 25), []);
+        // Overlaps on either side.
+        assert_eq!(insert(5, 15), [(5, 10)]);
+        assert_eq!(insert(35, 45), [(40, 45)]);
+        // Spans both ranges and the gap between them.
+        assert_eq!(insert(0, 50), [(0, 5), (20, 30), (45, 50)]);
+        // Everything is one range now, also for a range that only touches it.
+        assert_eq!(insert(0, 50), []);
+        assert_eq!(insert(50, 60), [(50, 60)]);
+        assert_eq!(coverage.ranges.into_iter().collect::<Vec<_>>(), [(0, 60)]);
+    }
+
+    #[test]
+    fn test_variables_same_origin() {
+        let mut variables = Variables::default();
+        variables.push(variable("a", Some(1), 1, &[(0, 4)]));
+        variables.push(variable("shadowed", None, 2, &[(0, 4)]));
+        variables.push(variable("b", Some(2), 3, &[(10, 12)]));
+        // Overlaps the first `a`, which keeps its location there.
+        variables.push(variable("a", Some(1), 4, &[(2, 8)]));
+        // Same name but no origin, so this is a different variable.
+        variables.push(variable("shadowed", None, 5, &[(4, 8)]));
+        // Lies before the first `b`.
+        variables.push(variable("b", Some(2), 6, &[(0, 4)]));
+        // Only the part that neither of the earlier `a` covers is left.
+        variables.push(variable("a", Some(1), 7, &[(0, 10)]));
 
         assert_eq!(
-            names_and_ranges(&variables),
+            names_and_locations(variables),
             [
-                ("a".to_owned(), vec![(0, 4), (4, 8)]),
-                ("shadowed".to_owned(), vec![(0, 4)]),
-                ("b".to_owned(), vec![(0, 4), (10, 12)]),
-                ("shadowed".to_owned(), vec![(4, 8)]),
-                ("c".to_owned(), vec![(0, 1)]),
+                ("a".to_owned(), vec![(0, 4, 1), (4, 8, 4), (8, 10, 7)]),
+                ("shadowed".to_owned(), vec![(0, 4, 2)]),
+                ("b".to_owned(), vec![(0, 4, 6), (10, 12, 3)]),
+                ("shadowed".to_owned(), vec![(4, 8, 5)]),
             ]
         );
+    }
+
+    #[test]
+    fn test_variables_same_origin_overlapping_list() {
+        // The first description has a gap after each of its 100 entries. Each of the 100
+        // entries of the second one spans all of them, but a gap can only be filled once.
+        let gapped: Vec<_> = (0..100).map(|i| (i * 4, i * 4 + 2)).collect();
+        let spanning = vec![(0, 400); 100];
+
+        let mut variables = Variables::default();
+        variables.push(variable("a", Some(1), 1, &gapped));
+        variables.push(variable("a", Some(1), 2, &spanning));
+
+        let merged = names_and_locations(variables);
+        let (_, locations) = &merged[0];
+        assert_eq!(locations.len(), 200);
+        assert_eq!(locations[..3], [(0, 2, 1), (2, 4, 2), (4, 6, 1)]);
+    }
+
+    #[test]
+    fn test_variables_same_origin_single_location() {
+        let single = |origin| ParsedVariable {
+            locations: Locations::Single(VariableLocation::CfaOffset { offset: 0 }),
+            ..variable("a", Some(origin), 0, &[])
+        };
+
+        let mut variables = Variables::default();
+        variables.push(single(1));
+        variables.push(variable("a", Some(1), 1, &[(0, 4)]));
+        variables.push(variable("a", Some(2), 2, &[(0, 4)]));
+        variables.push(single(2));
+
+        let variables = variables.finish();
+        assert_eq!(variables.len(), 2);
+        assert!(matches!(variables[0].locations, Locations::Single(_)));
+        assert!(matches!(&variables[1].locations, Locations::Many(l) if l.len() == 1));
     }
 }
