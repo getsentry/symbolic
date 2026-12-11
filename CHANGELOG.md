@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Features**
+
+- Add `WasmSourceMapObject`, which pairs a WASM module with its source map so a SymCache can be built from it without DWARF. Available behind the `wasm-sourcemap` feature of `symbolic-debuginfo`. ([#1212](https://github.com/getsentry/symbolic/pull/1212))
+
 **Fixes**
 
 - Skip only the affected function in `AsciiCfiWriter` when the unwind info of a PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1224](https://github.com/getsentry/symbolic/pull/1224))

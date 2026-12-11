@@ -67,6 +67,8 @@ pub mod ppdb;
 pub mod sourcebundle;
 #[cfg(feature = "wasm")]
 pub mod wasm;
+#[cfg(feature = "wasm-sourcemap")]
+pub mod wasm_sourcemap;
 
 pub use crate::base::*;
 
