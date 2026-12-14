@@ -91,6 +91,14 @@ where
             return Err(ResolvedState::Unknown);
         };
 
+        if let di::Type::StructureType(structure) = &ty
+            && (structure.members.len() > usize::from(u16::MAX)
+                || structure.base_classes.len() > usize::from(u8::MAX))
+        {
+            entry.insert(ResolvedState::Unknown);
+            return Err(ResolvedState::Unknown);
+        }
+
         entry.insert(ResolvedState::Pending);
         Ok(Resolved::new(ty_ref, ty))
     }
@@ -163,28 +171,16 @@ where
         tw: &mut TypeWriter,
         st: &mut StringTable,
     ) -> FwdResult {
-        let (member_idx, num_members) = self.ser_members(&ty.members, tw, st)?;
-
-        Ok(v9::raw::StructureType {
-            name_offset: ty
-                .name
-                .as_ref()
-                .map_or(u32::MAX, |name| st.insert(name) as u32),
-            size: v9::raw::Size::from_di(ty.size),
-            member_idx,
-            num_members,
+        let mut serialized = Vec::with_capacity(ty.base_classes.len() + ty.members.len());
+        for base in &ty.base_classes {
+            serialized.push(v9::raw::StructureMember {
+                name_offset: u32::MAX,
+                type_idx: self.try_lookup_type_idx(&base.ty)?,
+                offset: v9::raw::Size::from_di(base.offset),
+                size: v9::raw::Size::from_di(None),
+            });
         }
-        .into())
-    }
-
-    fn ser_members(
-        &mut self,
-        members: &[di::StructureMember<'_>],
-        tw: &mut TypeWriter,
-        st: &mut StringTable,
-    ) -> FwdResult<(u32, u32)> {
-        let mut serialized = Vec::with_capacity(members.len());
-        for member in members {
+        for member in &ty.members {
             let type_idx = self.try_lookup_type_idx(&member.ty)?;
             let name_offset = member
                 .name
@@ -198,7 +194,17 @@ where
             });
         }
 
-        Ok(tw.push_members(serialized))
+        Ok(v9::raw::StructureType {
+            name_offset: ty
+                .name
+                .as_ref()
+                .map_or(u32::MAX, |name| st.insert(name) as u32),
+            size: v9::raw::Size::from_di(ty.size),
+            member_idx: tw.push_members(serialized),
+            num_members: ty.members.len() as u16,
+            num_base_classes: ty.base_classes.len() as u16,
+        }
+        .into())
     }
 }
 
@@ -308,9 +314,12 @@ impl<'a> Resolved<'a> {
             di::Type::Pointer(t) if self.child_offset == 0 => Some(t.pointee.clone()),
             di::Type::TypeDef(t) if self.child_offset == 0 => Some(t.ty.clone()),
             di::Type::Qualified(t) if self.child_offset == 0 => Some(t.ty.clone()),
+            di::Type::StructureType(t) if self.child_offset < t.base_classes.len() => {
+                Some(t.base_classes[self.child_offset].ty.clone())
+            }
             di::Type::StructureType(t) => t
                 .members
-                .get(self.child_offset)
+                .get(self.child_offset - t.base_classes.len())
                 .map(|member| member.ty.clone()),
             _ => None,
         };
@@ -323,7 +332,7 @@ impl<'a> Resolved<'a> {
 pub struct Types {
     /// All types the [`TypeWriter`] produced.
     pub types: Vec<v9::raw::Type>,
-    /// All members the [`TypeWriter`] produced.
+    /// All base classes and data members the [`TypeWriter`] produced.
     pub members: Vec<v9::raw::StructureMember>,
 }
 
@@ -404,7 +413,7 @@ impl TypeWriter {
             .or_insert(idx);
     }
 
-    fn push_members(&mut self, members: Vec<v9::raw::StructureMember>) -> (u32, u32) {
+    fn push_members(&mut self, members: Vec<v9::raw::StructureMember>) -> u32 {
         let num_members = members.len();
         let entry = self.members_dedup.entry(
             self.hasher.hash_one(members.as_slice()),
@@ -424,7 +433,7 @@ impl TypeWriter {
         };
 
         debug_assert!(u32::try_from(start + num_members).is_ok());
-        (start as u32, num_members as u32)
+        start as u32
     }
 }
 
@@ -580,9 +589,10 @@ mod tests {
                             .field("ty", &refs(t.ty_idx))
                             .finish(),
                         Some(v9::raw::ty::Enum::structure(t)) => {
+                            let start = t.member_idx as usize + usize::from(t.num_base_classes);
                             let members = types
                                 .members
-                                .get(t.member_idx as usize..(t.member_idx + t.num_members) as usize)
+                                .get(start..start + usize::from(t.num_members))
                                 .into_iter()
                                 .flatten()
                                 .map(|m| Member {
@@ -689,6 +699,7 @@ mod tests {
             di::StructureType {
                 name: Some("Partial".into()),
                 size: Some(di::Size::Bytes(8)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("missing".into()),
@@ -769,6 +780,7 @@ mod tests {
             di::StructureType {
                 name: Some("Node".into()),
                 size: Some(di::Size::Bytes(16)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("next".into()),
@@ -870,6 +882,7 @@ mod tests {
             di::StructureType {
                 name: Some("Foo".into()),
                 size: Some(di::Size::Bytes(42)),
+                base_classes: Vec::new(),
                 members: vec![di::StructureMember {
                     name: Some("a".into()),
                     ty: TypeRef::generic(1),
@@ -884,6 +897,7 @@ mod tests {
             di::StructureType {
                 name: Some("Bar".into()),
                 size: Some(di::Size::Bytes(1337)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("a".into()),
@@ -947,6 +961,7 @@ mod tests {
             di::StructureType {
                 name: Some("Foo".into()),
                 size: Some(di::Size::Bytes(42)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("a_&Foo".into()),
@@ -1008,6 +1023,7 @@ mod tests {
             di::StructureType {
                 name: Some("Foo".into()),
                 size: Some(di::Size::Bytes(42)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("a_u32".into()),
@@ -1029,6 +1045,7 @@ mod tests {
             di::StructureType {
                 name: Some("Bar".into()),
                 size: Some(di::Size::Bytes(1337)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("a_&Foo".into()),
@@ -1143,6 +1160,7 @@ mod tests {
             di::StructureType {
                 name: Some("Foo".into()),
                 size: Some(di::Size::Bytes(16)),
+                base_classes: Vec::new(),
                 members: vec![
                     di::StructureMember {
                         name: Some("first".into()),

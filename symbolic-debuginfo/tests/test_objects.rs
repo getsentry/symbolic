@@ -288,6 +288,27 @@ impl fmt::Debug for TypeDebug<'_, '_, '_> {
                     None => writeln!(f, " (<unknown size>)"),
                 }?;
 
+                for base in &ty.base_classes {
+                    let base_ty = self.session.lookup_type(&base.ty).unwrap();
+                    let name = match &base_ty {
+                        Some(Type::StructureType(ty)) => {
+                            ty.name.as_deref().unwrap_or("<anonymous>")
+                        }
+                        _ => "<unknown>",
+                    };
+
+                    write!(
+                        f,
+                        "{:indent$}> Base class: {name}",
+                        "",
+                        indent = (self.depth + 1) * 2
+                    )?;
+                    match base.offset {
+                        Some(offset) => writeln!(f, " (offset {offset})"),
+                        None => writeln!(f),
+                    }?;
+                }
+
                 for member in &ty.members {
                     let name = member.name.as_deref().unwrap_or("<anonymous>");
 

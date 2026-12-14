@@ -8,8 +8,8 @@ use watto::StringTable;
 
 use crate::v9::{SymCache, convert, raw};
 use crate::{
-    File, Function, PointerType, PrimitiveType, QualifiedType, StructureMember, StructureType,
-    Type, TypeDefType, TypeId, VariableKind, VariableLocation, VariableLocationInfo,
+    BaseClass, File, Function, PointerType, PrimitiveType, QualifiedType, StructureMember,
+    StructureType, Type, TypeDefType, TypeId, VariableKind, VariableLocation, VariableLocationInfo,
 };
 
 impl<'data> SymCache<'data> {
@@ -92,12 +92,16 @@ impl<'data> SymCache<'data> {
             }),
             raw::ty::Enum::structure(structure) => {
                 let start = structure.member_idx as usize;
-                let end = start.checked_add(structure.num_members as usize)?;
-                let members = self.structure_members.get(start..end)?;
+                let num_base_classes = usize::from(structure.num_base_classes);
+                let num_entries = num_base_classes + usize::from(structure.num_members);
+                let end = start.checked_add(num_entries)?;
+                let entries = self.structure_members.get(start..end)?;
+                let (base_classes, members) = entries.split_at(num_base_classes);
 
                 Type::StructureType(StructureType {
                     name: self.get_string(structure.name_offset),
                     size: structure.size.into_di(),
+                    base_classes: BaseClasses(base_classes.iter()).into(),
                     members: StructureMembers {
                         string_bytes: self.string_bytes,
                         members: members.iter(),
@@ -138,7 +142,23 @@ impl<'data> SymCache<'data> {
     }
 }
 
-/// Iterator over the members of a structure.
+/// Iterator over the base classes of a structure.
+#[derive(Clone, Debug)]
+pub struct BaseClasses<'data>(std::slice::Iter<'data, raw::StructureMember>);
+
+impl Iterator for BaseClasses<'_> {
+    type Item = BaseClass;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let base = self.0.next()?;
+        Some(BaseClass {
+            ty: TypeId(base.type_idx),
+            offset: base.offset.into_di(),
+        })
+    }
+}
+
+/// Iterator over the data members of a structure.
 #[derive(Clone, Debug)]
 pub struct StructureMembers<'data> {
     string_bytes: &'data [u8],

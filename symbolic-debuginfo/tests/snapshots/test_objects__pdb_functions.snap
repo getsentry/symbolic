@@ -13,6 +13,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Qualified: const
           > Pointer (4 bytes)
             > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+              > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
       0x1120..0x1123: register ecx
       0x1123..0x116c: register esi
       0x116d..0x1173: register esi
@@ -98,6 +99,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
             > Structure: google_breakpad::CrashGenerationClient (840 bytes)
               > Member: pipe_name_ (offset 0 bytes)
                 > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                  > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
               > Member: pipe_handle_ (offset 24 bytes)
                 > Pointer (4 bytes)
                   > Void
@@ -387,6 +389,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Qualified: const
           > Pointer (4 bytes)
             > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+              > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
       0x1180..0x1191: register ecx
       0x1191..0x11c8: register edi
       0x11d1..0x12c1: register edi
@@ -625,6 +628,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Qualified: const
           > Pointer (4 bytes)
             > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+              > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
       0x12e0..0x12e8: register ecx
       0x12e8..0x1355: register esi
       0x1358..0x135e: register esi
@@ -632,6 +636,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (4 bytes)
           > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+            > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
       0x12e0..0x12e1: memory at esp +4
       0x12e6..0x1352: register edi
       0x1358..0x135e: register edi
@@ -772,6 +777,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Qualified: const
           > Pointer (4 bytes)
             > Structure: std::_List_buy<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (8 bytes)
+              > Base class: std::_List_alloc<std::_List_base_types<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > > (offset 0 bytes)
       0x27d0..0x27eb: memory at esp +0
 
   > 0x27dd: std::_Default_allocator_traits<std::allocator<std::_List_node<google_breakpad::AppMemory,void *> > >::construct(std::allocator<std::_List_node<google_breakpad::AppMemory,void *> >&, google_breakpad::AppMemory* const, google_breakpad::AppMemory const&) (0xb)
@@ -801,6 +807,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Qualified: const
           > Pointer (4 bytes)
             > Structure: std::vector<google_breakpad::ExceptionHandler *,std::allocator<google_breakpad::ExceptionHandler *> > (12 bytes)
+              > Base class: std::_Vector_alloc<std::_Vec_base_types<google_breakpad::ExceptionHandler *,std::allocator<google_breakpad::ExceptionHandler *> > > (offset 0 bytes)
       0x2560..0x2565: register ecx
       0x2565..0x257c: register esi
       0x2581..0x25f0: register esi
@@ -829,6 +836,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                       > Structure: google_breakpad::CrashGenerationClient (840 bytes)
                         > Member: pipe_name_ (offset 0 bytes)
                           > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                            > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                         > Member: pipe_handle_ (offset 24 bytes)
                           > Pointer (4 bytes)
                             > Void
@@ -963,10 +971,13 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                               > Primitive: unsigned int (UnsignedInt, 4 bytes)
               > Member: dump_path_ (offset 16 bytes)
                 > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                  > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
               > Member: next_minidump_id_ (offset 40 bytes)
                 > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                  > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
               > Member: next_minidump_path_ (offset 64 bytes)
                 > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                  > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
               > Member: dump_path_c_ (offset 88 bytes)
                 > Pointer (4 bytes)
                   > Qualified: const
@@ -1175,6 +1186,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                 > Primitive: bool (Boolean, 1 byte)
               > Member: app_memory_info_ (offset 192 bytes)
                 > Structure: std::list<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (8 bytes)
+                  > Base class: std::_List_buy<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (offset 0 bytes)
       0x2560..0x2561: memory at esp +4
     _Newcapacity (local)
       type:
@@ -1226,6 +1238,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                         > Structure: google_breakpad::CrashGenerationClient (840 bytes)
                           > Member: pipe_name_ (offset 0 bytes)
                             > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                              > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                           > Member: pipe_handle_ (offset 24 bytes)
                             > Pointer (4 bytes)
                               > Void
@@ -1360,10 +1373,13 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                 > Primitive: unsigned int (UnsignedInt, 4 bytes)
                 > Member: dump_path_ (offset 16 bytes)
                   > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                    > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                 > Member: next_minidump_id_ (offset 40 bytes)
                   > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                    > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                 > Member: next_minidump_path_ (offset 64 bytes)
                   > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                    > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                 > Member: dump_path_c_ (offset 88 bytes)
                   > Pointer (4 bytes)
                     > Qualified: const
@@ -1572,6 +1588,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   > Primitive: bool (Boolean, 1 byte)
                 > Member: app_memory_info_ (offset 192 bytes)
                   > Structure: std::list<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (8 bytes)
+                    > Base class: std::_List_buy<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (offset 0 bytes)
       0x25f0..0x25f6: register edi
       0x2610..0x2612: register edi
       0x2614..0x2671: register edi
@@ -1705,6 +1722,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                               > Structure: google_breakpad::CrashGenerationClient (840 bytes)
                                 > Member: pipe_name_ (offset 0 bytes)
                                   > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                                    > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                                 > Member: pipe_handle_ (offset 24 bytes)
                                   > Pointer (4 bytes)
                                     > Void
@@ -1839,10 +1857,13 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                       > Primitive: unsigned int (UnsignedInt, 4 bytes)
                       > Member: dump_path_ (offset 16 bytes)
                         > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                          > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                       > Member: next_minidump_id_ (offset 40 bytes)
                         > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                          > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                       > Member: next_minidump_path_ (offset 64 bytes)
                         > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                          > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                       > Member: dump_path_c_ (offset 88 bytes)
                         > Pointer (4 bytes)
                           > Qualified: const
@@ -2051,6 +2072,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                         > Primitive: bool (Boolean, 1 byte)
                       > Member: app_memory_info_ (offset 192 bytes)
                         > Structure: std::list<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (8 bytes)
+                          > Base class: std::_List_buy<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (offset 0 bytes)
               0x261f..0x262d: register ecx
 
           > 0x261d: std::_Copy_memmove(google_breakpad::ExceptionHandler**, google_breakpad::ExceptionHandler**, google_breakpad::ExceptionHandler**) (0x15)
@@ -2143,6 +2165,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                             > Structure: google_breakpad::CrashGenerationClient (840 bytes)
                               > Member: pipe_name_ (offset 0 bytes)
                                 > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                                  > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                               > Member: pipe_handle_ (offset 24 bytes)
                                 > Pointer (4 bytes)
                                   > Void
@@ -2277,10 +2300,13 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                     > Primitive: unsigned int (UnsignedInt, 4 bytes)
                     > Member: dump_path_ (offset 16 bytes)
                       > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                        > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                     > Member: next_minidump_id_ (offset 40 bytes)
                       > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                        > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                     > Member: next_minidump_path_ (offset 64 bytes)
                       > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                        > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                     > Member: dump_path_c_ (offset 88 bytes)
                       > Pointer (4 bytes)
                         > Qualified: const
@@ -2489,6 +2515,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                       > Primitive: bool (Boolean, 1 byte)
                     > Member: app_memory_info_ (offset 192 bytes)
                       > Structure: std::list<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (8 bytes)
+                        > Base class: std::_List_buy<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (offset 0 bytes)
       0x1b90..0x1b99: register ecx
       0x1b99..0x1bf8: register edi
       0x1bfa..0x1bff: register edi
@@ -2512,6 +2539,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
           > Qualified: const
             > Pointer (4 bytes)
               > Structure: std::vector<google_breakpad::ExceptionHandler *,std::allocator<google_breakpad::ExceptionHandler *> > (12 bytes)
+                > Base class: std::_Vector_alloc<std::_Vec_base_types<google_breakpad::ExceptionHandler *,std::allocator<google_breakpad::ExceptionHandler *> > > (offset 0 bytes)
         0x1bb5..0x1bd6: register edx
         0x1bfa..0x1bff: register edx
       _Pos (parameter)
@@ -2535,6 +2563,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         > Qualified: const
           > Pointer (4 bytes)
             > Structure: std::list<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (8 bytes)
+              > Base class: std::_List_buy<google_breakpad::AppMemory,std::allocator<google_breakpad::AppMemory> > (offset 0 bytes)
       0x26a0..0x26a3: register ecx
       0x26a3..0x26e2: register edi
 
@@ -2632,6 +2661,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   > Structure: google_breakpad::CrashGenerationClient (840 bytes)
                     > Member: pipe_name_ (offset 0 bytes)
                       > Structure: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> > (24 bytes)
+                        > Base class: std::_String_alloc<std::_String_base_types<wchar_t,std::allocator<wchar_t> > > (offset 0 bytes)
                     > Member: pipe_handle_ (offset 24 bytes)
                       > Pointer (4 bytes)
                         > Void

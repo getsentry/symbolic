@@ -261,6 +261,7 @@ impl QualifiedType {
 pub struct StructureType<'data> {
     pub(crate) name: Option<&'data str>,
     pub(crate) size: Option<Size>,
+    pub(crate) base_classes: BaseClasses<'data>,
     pub(crate) members: StructureMembers<'data>,
 }
 
@@ -277,11 +278,39 @@ impl<'data> StructureType<'data> {
         self.size
     }
 
-    /// The members of this structure in declaration order.
+    /// The direct, non-virtual base classes of this structure in declaration order.
+    pub fn base_classes(&self) -> BaseClasses<'data> {
+        self.base_classes.clone()
+    }
+
+    /// The data members of this structure in declaration order.
     pub fn members(&self) -> StructureMembers<'data> {
         self.members.clone()
     }
 }
+
+/// A base class of a [`StructureType`].
+#[derive(Clone, Debug)]
+pub struct BaseClass {
+    pub(crate) ty: TypeId,
+    pub(crate) offset: Option<Size>,
+}
+
+impl BaseClass {
+    /// The base class type, resolved with [`SymCache::lookup_type`].
+    pub fn ty(&self) -> TypeId {
+        self.ty
+    }
+
+    /// The offset of the base class from the beginning of the derived structure, if known.
+    pub fn offset(&self) -> Option<Size> {
+        self.offset
+    }
+}
+
+/// Iterator returned by [`StructureType::base_classes`].
+#[derive(Clone, Debug)]
+pub struct BaseClasses<'data>(BaseClassesInner<'data>);
 
 /// A member of a [`StructureType`].
 #[derive(Clone, Debug)]
@@ -584,6 +613,21 @@ macro_rules! impl_version {
         }
 
         #[derive(Debug, Clone)]
+        enum BaseClassesInner<'data> {
+            $($version(crate::$module::lookup::BaseClasses<'data>),)+
+        }
+
+        impl Iterator for BaseClasses<'_> {
+            type Item = BaseClass;
+
+            fn next(&mut self) -> Option<Self::Item> {
+                match self.0 {
+                    $(BaseClassesInner::$version(ref mut bases) => bases.next(),)+
+                }
+            }
+        }
+
+        #[derive(Debug, Clone)]
         enum StructureMembersInner<'data> {
             $($version(crate::$module::lookup::StructureMembers<'data>),)+
         }
@@ -652,6 +696,12 @@ macro_rules! impl_version {
             impl<'data> From<crate::$module::lookup::VariableLocations<'data>> for VariableLocations<'data> {
                 fn from(value: crate::$module::lookup::VariableLocations<'data>) -> Self {
                     Self(VariableLocationsInner::$version(value))
+                }
+            }
+
+            impl<'data> From<crate::$module::lookup::BaseClasses<'data>> for BaseClasses<'data> {
+                fn from(value: crate::$module::lookup::BaseClasses<'data>) -> Self {
+                    Self(BaseClassesInner::$version(value))
                 }
             }
 

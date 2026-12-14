@@ -275,6 +275,7 @@ fn parse_structure_type<'d>(
     Ok(Some(StructureType {
         name: name,
         size,
+        base_classes: Vec::new(),
         members,
     }))
 }
