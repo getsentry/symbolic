@@ -683,13 +683,15 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
           variables:
             _Ptr_container (local)
               type:
-                > Unknown
+                > Qualified: const
+                  > Primitive: unsigned int (UnsignedInt, 4 bytes)
               0x1308..0x1317: register edx
               0x1317..0x131e: register edx
               0x1358..0x135e: register edx
             _Back_shift (local)
               type:
-                > Unknown
+                > Qualified: const
+                  > Primitive: unsigned int (UnsignedInt, 4 bytes)
               0x130d..0x1310: register eax
 
   > 0x1334: std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> >::_Assign_rv_contents(std::basic_string<wchar_t,std::char_traits<wchar_t>,std::allocator<wchar_t> >&&, std::integral_constant<bool,1>) (0x1d)
@@ -1640,12 +1642,15 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
             0x25db..0x25e9: register eax
           _Ptr_container (local)
             type:
-              > Unknown
+              > Qualified: const
+                > Primitive: unsigned int (UnsignedInt, 4 bytes)
             0x25e9..0x25f0: register eax
             0x25f0..0x25ff: register eax
           _Ptr (local)
             type:
-              > Unknown
+              > Qualified: const
+                > Pointer (4 bytes)
+                  > Void
             0x25f0..0x25f6: register edi
             0x25fc..0x25ff: register edi
 
@@ -2099,11 +2104,13 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
           variables:
             _Ptr_container (local)
               type:
-                > Unknown
+                > Qualified: const
+                  > Primitive: unsigned int (UnsignedInt, 4 bytes)
               0x2649..0x2658: register edx
             _Back_shift (local)
               type:
-                > Unknown
+                > Qualified: const
+                  > Primitive: unsigned int (UnsignedInt, 4 bytes)
               0x2646..0x2651: register eax
 
     > 0x2636: std::vector<google_breakpad::ExceptionHandler *,std::allocator<google_breakpad::ExceptionHandler *> >::capacity() const (0x5)
