@@ -94,27 +94,44 @@ impl<'a> MagicCommentFinder<'a> {
         let haystack = haystack.as_bytes();
         let mut matches = self.finder.rfind_iter(haystack);
 
-        let value = loop {
+        loop {
             let pos = matches.next()?;
             let prefix = haystack.get(pos.checked_sub(4)?..pos)?;
 
             // The match starts at needle, e.g. `sourceMappingURL=`, check if the characters
             // before, are what we expect.
             let is_match = (prefix == b"//# ") || (self.allow_at && prefix == b"//@ ");
-            if is_match {
-                break haystack.get(pos + self.finder.needle().len()..)?;
+            if !is_match {
+                continue;
             }
-        };
 
-        value
-            // Trim whitespaces after the `=`.
-            .trim_ascii_start()
-            // Split until next whitespace, this will always yield at least one item.
-            .split(u8::is_ascii_whitespace)
-            .next()
+            let Some(rest) = haystack.get(pos + self.finder.needle().len()..) else {
+                continue;
+            };
+
+            let Some(value) = rest
+                // Trim whitespaces after the `=`.
+                .trim_ascii_start()
+                // Split until next whitespace, this will always yield at least one item.
+                .split(u8::is_ascii_whitespace)
+                .next()
+            else {
+                continue;
+            };
+
+            // Skip values containing quotes or backticks, which indicate the comment
+            // is embedded inside a JavaScript string or template literal rather than
+            // being a real magic comment.
+            if value.iter().any(|&b| matches!(b, b'`' | b'\'' | b'"')) {
+                continue;
+            }
+
             // Utf-8 conversion should never fail, the input was a valid string,
             // we only trimmed characters in the ascii range.
-            .and_then(|s| std::str::from_utf8(s).ok())
+            if let Ok(value) = std::str::from_utf8(value) {
+                return Some(value);
+            }
+        }
     }
 }
 
@@ -235,6 +252,26 @@ mod tests {
         test_discover_sourcemaps_location_absolute_url_query_stripped,
         "//# sourceMappingURL=https://example.com/foo.js.map?token=abc\n",
         Some("https://example.com/foo.js.map")
+    );
+    test_sourcemaps_location!(
+        test_discover_sourcemaps_location_ignores_template_literal,
+        "var v = `\n//# sourceMappingURL=data:application/json;base64,`+btoa(x);\n",
+        None
+    );
+    test_sourcemaps_location!(
+        test_discover_sourcemaps_location_skips_quoted_and_finds_earlier,
+        "//# sourceMappingURL=real.js.map\nvar s = `\n//# sourceMappingURL=data:application/json;base64,`+btoa(x);\n",
+        Some("real.js.map")
+    );
+    test_sourcemaps_location!(
+        test_discover_sourcemaps_location_ignores_single_quoted,
+        "var s = '//# sourceMappingURL=fake.js.map';\n",
+        None
+    );
+    test_sourcemaps_location!(
+        test_discover_sourcemaps_location_ignores_double_quoted,
+        "var s = \"//# sourceMappingURL=fake.js.map\";\n",
+        None
     );
 
     macro_rules! test_debug_id {

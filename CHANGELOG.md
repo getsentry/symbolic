@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Ignore sourceMappingURL magic comments inside JavaScript string and template literals when discovering source map locations. ([#1231](https://github.com/getsentry/symbolic/pull/1231))
+
 ## 14.0.0-alpha.7
 
 **Fixes**
