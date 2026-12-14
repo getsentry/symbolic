@@ -94,3 +94,31 @@ fn test_symcache_no_source() {
     assert_eq!(result[0].file().unwrap().full_path(), "");
     assert_eq!(result[0].line(), 0);
 }
+
+/// A map whose entries are out of address order and repeat an address, against the fixture's
+/// `compute` body (`0x1a0..0x22a`). In map order:
+///
+///   0x1c0 -> a.c:30, then 0x1b0 -> a.c:20, then 0x1c0 again -> a.c:40
+///
+/// Entries are sorted by address, and when two share an address, the last one in map order wins.
+#[test]
+fn test_symcache_unsorted_and_duplicate_entries() {
+    let wasm_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm")).unwrap();
+    let module = WasmObject::parse(&wasm_bytes).unwrap();
+    let map = sourcemap::SourceMap::from_slice(
+        br#"{"version":3,"sources":["a.c"],"names":[],"mappings":"gcA6BA,hBAVA,gBAoBA"}"#,
+    )
+    .unwrap();
+    let wasm_object = WasmSourceMapObject::new(module, map).unwrap();
+
+    let mut buffer = Vec::new();
+    let mut converter = SymCacheConverter::new();
+    converter.process_object(&wasm_object).unwrap();
+    converter.serialize(&mut Cursor::new(&mut buffer)).unwrap();
+    let symcache = SymCache::parse(&buffer).unwrap();
+
+    let line_at = |addr| symcache.lookup(addr).next().map(|l| l.line());
+    assert_eq!(line_at(0x1b0), Some(20));
+    assert_eq!(line_at(0x1bf), Some(20));
+    assert_eq!(line_at(0x1c0), Some(40));
+}
