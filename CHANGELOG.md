@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Cap Unreal file count to prevent memory amplification. ([#1232](https://github.com/getsentry/symbolic/pull/1232))
+
 ## 14.0.0-alpha.7
 
 **Fixes**
