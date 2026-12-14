@@ -215,6 +215,37 @@ fn cfi_from_pe_arm64_unreadable_unwind_info_skips_only_that_function() -> Result
 }
 
 #[test]
+fn cfi_process_elf_skips_invalid_fde() -> Result<(), Error> {
+    // File offset of the first instruction of the FDE for 0x401ec0 in `.eh_frame`.
+    const FDE_INSTRUCTIONS_OFFSET: usize = 0x17741;
+    // `DW_CFA_restore_state`, invalid without a preceding `DW_CFA_remember_state`.
+    const DW_CFA_RESTORE_STATE: u8 = 0x0b;
+
+    let mut data = std::fs::read(fixture("linux/crash"))?;
+    let unpatched: Vec<u8> = AsciiCfiWriter::transform(&Object::parse(&data)?)?;
+    let unpatched = str::from_utf8(&unpatched)?;
+
+    // `DW_CFA_advance_loc: 3`
+    assert_eq!(data[FDE_INSTRUCTIONS_OFFSET], 0x43);
+    data[FDE_INSTRUCTIONS_OFFSET] = DW_CFA_RESTORE_STATE;
+
+    let buf: Vec<u8> = AsciiCfiWriter::transform(&Object::parse(&data)?)?;
+    let cfi = str::from_utf8(&buf)?;
+
+    // Only the records of the invalid FDE are missing.
+    assert!(unpatched.contains("STACK CFI INIT 1ec0 "));
+    assert!(!cfi.contains("STACK CFI INIT 1ec0 "));
+    assert_eq!(
+        cfi.matches("STACK CFI INIT").count(),
+        unpatched.matches("STACK CFI INIT").count() - 1
+    );
+    // FDEs following the invalid one are still present.
+    assert!(cfi.contains("STACK CFI INIT 1f00 "));
+
+    Ok(())
+}
+
+#[test]
 fn cfi_process_pe_self_loop_terminates() {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
