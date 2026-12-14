@@ -14,6 +14,9 @@ use crate::context::Unreal4Context;
 use crate::error::{Unreal4Error, Unreal4ErrorKind};
 use crate::logs::Unreal4LogEntry;
 
+/// An upper limit for the number of files in an Unreal crash.
+const MAX_FILE_COUNT: usize = 64_000;
+
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct AnsiString(String);
 
@@ -116,7 +119,7 @@ fn gread_files(
     offset: &mut usize,
 ) -> Result<Vec<Unreal4FileMeta>, Unreal4Error> {
     // a `Unreal4FileMeta` is at least 3 * 4 bytes
-    if count > bytes.len() / 12 {
+    if count > (bytes.len() / 12).min(MAX_FILE_COUNT) {
         return Err(Unreal4ErrorKind::BadData.into());
     }
     let mut files = vec![];
