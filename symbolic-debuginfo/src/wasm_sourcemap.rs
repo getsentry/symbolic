@@ -4,7 +4,7 @@
 //! WASM source map is a regular Source Map v3 file with one twist: every mapping is on generated
 //! line `0`, and the generated column is a byte offset into the module. That offset is the same
 //! address SymCaches use, so a module plus its source map has enough information to build one.
-use std::iter;
+use std::borrow::Cow;
 
 use crate::base::*;
 use crate::sourcebundle::SourceFileDescriptor;
@@ -63,6 +63,8 @@ pub struct WasmSourceMapDebugSession<'object> {
     symbols: Vec<Symbol<'object>>,
     /// The map's entries, sorted by address
     tokens: Vec<Token<'object>>,
+    /// The map's source files, as listed in its `sources`
+    sources: Vec<&'object str>,
 }
 
 impl<'object> WasmSourceMapDebugSession<'object> {
@@ -114,7 +116,7 @@ impl<'object> WasmSourceMapDebugSession<'object> {
 impl<'session> DebugSession<'session> for WasmSourceMapDebugSession<'_> {
     type Error = WasmSourceMapError;
     type FunctionIterator = WasmSourceMapFunctionIterator<'session>;
-    type FileIterator = iter::Empty<Result<FileEntry<'session>, WasmSourceMapError>>;
+    type FileIterator = std::vec::IntoIter<Result<FileEntry<'session>, WasmSourceMapError>>;
 
     // One function per module symbol, with lines from the map.
     fn functions(&'session self) -> Self::FunctionIterator {
@@ -124,14 +126,27 @@ impl<'session> DebugSession<'session> for WasmSourceMapDebugSession<'_> {
         }
     }
 
+    // The map's `sources`, the same file names its entries use.
     fn files(&'session self) -> Self::FileIterator {
-        iter::empty()
+        self.sources
+            .iter()
+            .map(|path| {
+                Ok(FileEntry::new(
+                    Cow::Borrowed(&[]),
+                    FileInfo::from_path(path.as_bytes()),
+                ))
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
     }
 
+    // Source maps carry no type information.
     fn lookup_type(&'session self, _ty: &TypeRef) -> Result<Option<Type<'session>>, Self::Error> {
         Ok(None)
     }
 
+    // A map can embed sources in `sourcesContent`, but Emscripten and dart2wasm leave it out by
+    // default, and nothing reads them from here yet.
     fn source_by_path(&self, _path: &str) -> Result<Option<SourceFileDescriptor<'_>>, Self::Error> {
         Ok(None)
     }
@@ -236,8 +251,13 @@ impl<'data: 'object, 'object> ObjectLike<'data, 'object> for WasmSourceMapObject
         tokens.sort_by_key(|t| t.address);
 
         let symbols = self.module.symbols().collect();
+        let sources = self.map.sources().collect();
 
-        Ok(WasmSourceMapDebugSession { symbols, tokens })
+        Ok(WasmSourceMapDebugSession {
+            symbols,
+            tokens,
+            sources,
+        })
     }
 
     fn has_unwind_info(&self) -> bool {

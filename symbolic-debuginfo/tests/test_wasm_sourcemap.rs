@@ -100,3 +100,22 @@ fn test_session_functions() {
     assert_eq!(line.line, 6);
     assert_eq!(line.file.name_str(), "app.c");
 }
+
+#[test]
+fn test_session_files() {
+    let wasm_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm")).unwrap();
+    let module = WasmObject::parse(&wasm_bytes).unwrap();
+    let map_bytes = std::fs::read(fixture("wasm/sourcemap/app.wasm.map")).unwrap();
+    let map = sourcemap::SourceMap::from_slice(&map_bytes).unwrap();
+    let object = WasmSourceMapObject::new(module, map).unwrap();
+    let session = object.debug_session().unwrap();
+
+    // The map's `sources`: the app's own file, then the libc files Emscripten linked in.
+    let files: Vec<String> = session
+        .files()
+        .map(|file| file.unwrap().abs_path_str())
+        .collect();
+    assert_eq!(files.len(), 17);
+    assert_eq!(files[0], "../app.c");
+    assert!(files.contains(&"/emsdk/emscripten/system/lib/libc/musl/src/stdio/printf.c".into()));
+}
