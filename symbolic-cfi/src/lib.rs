@@ -1049,8 +1049,18 @@ impl<W: Write> AsciiCfiWriter<W> {
         end: Rva,
         prolog_size: u32,
     ) -> Result<(), CfiError> {
+        // A frame data record whose program string cannot be resolved is skipped, so that it does
+        // not abort the processing of the entire file.
+        let program_string = match (&frame.program, string_table) {
+            (Some(prog_ref), Some(string_table)) => match prog_ref.to_string_lossy(string_table) {
+                Ok(program_string) => Some(program_string),
+                Err(_) => return Ok(()),
+            },
+            _ => None,
+        };
+
         let code_size = end - start;
-        let has_program = frame.program.is_some() && string_table.is_some();
+        let has_program = program_string.is_some();
 
         write!(
             self.inner,
@@ -1067,16 +1077,12 @@ impl<W: Write> AsciiCfiWriter<W> {
             i32::from(has_program)
         )?;
 
-        match frame.program {
-            Some(ref prog_ref) => {
-                let string_table = match string_table {
-                    Some(string_table) => string_table,
-                    None => return Ok(writeln!(self.inner)?),
-                };
-
-                let program_string = prog_ref.to_string_lossy(string_table)?;
-
+        match program_string {
+            Some(program_string) => {
                 writeln!(self.inner, "{}", program_string.trim())?;
+            }
+            None if frame.program.is_some() => {
+                writeln!(self.inner)?;
             }
             None => {
                 writeln!(self.inner, "{}", i32::from(frame.uses_base_pointer))?;
