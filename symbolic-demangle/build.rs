@@ -6,7 +6,7 @@ fn main() {
         cc::Build::new()
             .cpp(true)
             .std("c++17")
-            .files(&[
+            .files([
                 "src/swiftdemangle.cpp",
                 "vendor/swift/lib/Demangling/Context.cpp",
                 "vendor/swift/lib/Demangling/Demangler.cpp",
