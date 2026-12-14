@@ -30,8 +30,22 @@ pub enum WasmSourceMapError {
 }
 
 /// An iterator over functions in a [`WasmSourceMapObject`].
-pub type WasmSourceMapFunctionIterator<'session> =
-    std::vec::IntoIter<Result<Function<'session>, WasmSourceMapError>>;
+///
+/// Builds each function, with its line records, only when it is asked for, so a large map
+/// doesn't hold every function's lines in memory at once.
+pub struct WasmSourceMapFunctionIterator<'session> {
+    session: &'session WasmSourceMapDebugSession<'session>,
+    symbols: std::slice::Iter<'session, Symbol<'session>>,
+}
+
+impl<'session> Iterator for WasmSourceMapFunctionIterator<'session> {
+    type Item = Result<Function<'session>, WasmSourceMapError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let symbol = self.symbols.next()?;
+        Some(Ok(self.session.function(symbol)))
+    }
+}
 
 /// One source map entry, as stored in a [`WasmSourceMapDebugSession`].
 struct Token<'object> {
@@ -104,11 +118,10 @@ impl<'session> DebugSession<'session> for WasmSourceMapDebugSession<'_> {
 
     // One function per module symbol, with lines from the map.
     fn functions(&'session self) -> Self::FunctionIterator {
-        self.symbols
-            .iter()
-            .map(|symbol| Ok(self.function(symbol)))
-            .collect::<Vec<_>>()
-            .into_iter()
+        WasmSourceMapFunctionIterator {
+            session: self,
+            symbols: self.symbols.iter(),
+        }
     }
 
     fn files(&'session self) -> Self::FileIterator {
@@ -219,8 +232,7 @@ impl<'data: 'object, 'object> ObjectLike<'data, 'object> for WasmSourceMapObject
             })
             .collect();
         // Sort by address so each function's entries can be found by binary search. The sort must
-        // be stable: entries at the same address keep their map order, which decides the one that
-        // is kept.
+        // be stable: entries at the same address keep their map order, and the last one is kept.
         tokens.sort_by_key(|t| t.address);
 
         let symbols = self.module.symbols().collect();
