@@ -22,8 +22,7 @@ pub struct Archive {
 impl Archive {
     /// Parse a debug information file from an in-memory byte buffer.
     ///
-    /// Takes ownership of the buffer that wasm-bindgen copies into WASM memory,
-    /// so the file is held in the 4 GiB WASM heap once instead of twice.
+    /// Takes ownership of the buffer that wasm-bindgen copies into WASM memory.
     #[wasm_bindgen(constructor)]
     pub fn new(data: Vec<u8>) -> Result<Archive> {
         let b = ByteView::from_vec(data);

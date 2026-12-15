@@ -4,7 +4,7 @@
 
 **Fixes**
 
-- Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice, which halves its peak memory use. Before, a file larger than about 2 GiB exhausted the 4 GiB WASM heap and aborted the module. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
+- Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
 
 ## 14.0.0-alpha.7
 
