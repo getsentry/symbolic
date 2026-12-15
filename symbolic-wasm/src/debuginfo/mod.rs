@@ -21,9 +21,11 @@ pub struct Archive {
 #[wasm_bindgen]
 impl Archive {
     /// Parse a debug information file from an in-memory byte buffer.
+    ///
+    /// Takes ownership of the buffer that wasm-bindgen copies into WASM memory.
     #[wasm_bindgen(constructor)]
-    pub fn new(data: &[u8]) -> Result<Archive> {
-        let b = ByteView::from_vec(data.to_vec());
+    pub fn new(data: Vec<u8>) -> Result<Archive> {
+        let b = ByteView::from_vec(data);
         Ok(Self {
             inner: SelfCell::try_new(b, |p| unsafe { di::Archive::parse(&*p) })?,
         })

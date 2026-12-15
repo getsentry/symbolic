@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
+
 ## 14.0.0-alpha.7
 
 **Features**
