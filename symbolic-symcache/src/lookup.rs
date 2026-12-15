@@ -278,7 +278,7 @@ impl<'data> StructureType<'data> {
         self.size
     }
 
-    /// The direct, non-virtual base classes of this structure in declaration order.
+    /// The direct base classes recorded in the debug information, in declaration order.
     pub fn base_classes(&self) -> BaseClasses<'data> {
         self.base_classes.clone()
     }

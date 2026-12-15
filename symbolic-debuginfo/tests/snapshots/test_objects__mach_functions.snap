@@ -368,6 +368,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Structure: TypedMDRVA<MDString> (40 bytes)
+            > Base class (offset 0 bytes)
+              > Structure: UntypedMDRVA (24 bytes)
+                > Member: writer_ (offset 0 bytes)
+                  > Pointer (8 bytes)
+                    > Structure: MinidumpFileWriter (24 bytes)
+                      > Member: file_ (offset 0 bytes)
+                        > Primitive: int (SignedInt, 4 bytes)
+                      > Member: close_file_when_destroyed_ (offset 4 bytes)
+                        > Primitive: bool (Boolean, 1 byte)
+                      > Member: position_ (offset 8 bytes)
+                        > TypeDef: MDRVA
+                          > TypeDef: uint32_t
+                            > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                      > Member: size_ (offset 16 bytes)
+                        > TypeDef: size_t
+                          > TypeDef: __darwin_size_t
+                            > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                > Member: position_ (offset 8 bytes)
+                  > TypeDef: MDRVA
+                    > TypeDef: uint32_t
+                      > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                > Member: size_ (offset 16 bytes)
+                  > TypeDef: size_t
+                    > TypeDef: __darwin_size_t
+                      > Primitive: long unsigned int (UnsignedInt, 8 bytes)
             > Member: data_ (offset 24 bytes)
               > Structure: <anonymous> (8 bytes)
                 > Member: length (offset 0 bytes)
@@ -400,6 +425,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: TypedMDRVA<MDString> (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: UntypedMDRVA (24 bytes)
+                  > Member: writer_ (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Structure: MinidumpFileWriter (24 bytes)
+                        > Member: file_ (offset 0 bytes)
+                          > Primitive: int (SignedInt, 4 bytes)
+                        > Member: close_file_when_destroyed_ (offset 4 bytes)
+                          > Primitive: bool (Boolean, 1 byte)
+                        > Member: position_ (offset 8 bytes)
+                          > TypeDef: MDRVA
+                            > TypeDef: uint32_t
+                              > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                        > Member: size_ (offset 16 bytes)
+                          > TypeDef: size_t
+                            > TypeDef: __darwin_size_t
+                              > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                  > Member: position_ (offset 8 bytes)
+                    > TypeDef: MDRVA
+                      > TypeDef: uint32_t
+                        > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                  > Member: size_ (offset 16 bytes)
+                    > TypeDef: size_t
+                      > TypeDef: __darwin_size_t
+                        > Primitive: long unsigned int (UnsignedInt, 8 bytes)
               > Member: data_ (offset 24 bytes)
                 > Structure: <anonymous> (8 bytes)
                   > Member: length (offset 0 bytes)
@@ -442,6 +492,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: TypedMDRVA<MDString> (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: UntypedMDRVA (24 bytes)
+                  > Member: writer_ (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Structure: MinidumpFileWriter (24 bytes)
+                        > Member: file_ (offset 0 bytes)
+                          > Primitive: int (SignedInt, 4 bytes)
+                        > Member: close_file_when_destroyed_ (offset 4 bytes)
+                          > Primitive: bool (Boolean, 1 byte)
+                        > Member: position_ (offset 8 bytes)
+                          > TypeDef: MDRVA
+                            > TypeDef: uint32_t
+                              > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                        > Member: size_ (offset 16 bytes)
+                          > TypeDef: size_t
+                            > TypeDef: __darwin_size_t
+                              > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                  > Member: position_ (offset 8 bytes)
+                    > TypeDef: MDRVA
+                      > TypeDef: uint32_t
+                        > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                  > Member: size_ (offset 16 bytes)
+                    > TypeDef: size_t
+                      > TypeDef: __darwin_size_t
+                        > Primitive: long unsigned int (UnsignedInt, 8 bytes)
               > Member: data_ (offset 24 bytes)
                 > Structure: <anonymous> (8 bytes)
                   > Member: length (offset 0 bytes)
@@ -500,6 +575,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: TypedMDRVA<MDString> (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: UntypedMDRVA (24 bytes)
+                  > Member: writer_ (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Structure: MinidumpFileWriter (24 bytes)
+                        > Member: file_ (offset 0 bytes)
+                          > Primitive: int (SignedInt, 4 bytes)
+                        > Member: close_file_when_destroyed_ (offset 4 bytes)
+                          > Primitive: bool (Boolean, 1 byte)
+                        > Member: position_ (offset 8 bytes)
+                          > TypeDef: MDRVA
+                            > TypeDef: uint32_t
+                              > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                        > Member: size_ (offset 16 bytes)
+                          > TypeDef: size_t
+                            > TypeDef: __darwin_size_t
+                              > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                  > Member: position_ (offset 8 bytes)
+                    > TypeDef: MDRVA
+                      > TypeDef: uint32_t
+                        > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                  > Member: size_ (offset 16 bytes)
+                    > TypeDef: size_t
+                      > TypeDef: __darwin_size_t
+                        > Primitive: long unsigned int (UnsignedInt, 8 bytes)
               > Member: data_ (offset 24 bytes)
                 > Structure: <anonymous> (8 bytes)
                   > Member: length (offset 0 bytes)
@@ -578,6 +678,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Structure: TypedMDRVA<MDString> (40 bytes)
+            > Base class (offset 0 bytes)
+              > Structure: UntypedMDRVA (24 bytes)
+                > Member: writer_ (offset 0 bytes)
+                  > Pointer (8 bytes)
+                    > Structure: MinidumpFileWriter (24 bytes)
+                      > Member: file_ (offset 0 bytes)
+                        > Primitive: int (SignedInt, 4 bytes)
+                      > Member: close_file_when_destroyed_ (offset 4 bytes)
+                        > Primitive: bool (Boolean, 1 byte)
+                      > Member: position_ (offset 8 bytes)
+                        > TypeDef: MDRVA
+                          > TypeDef: uint32_t
+                            > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                      > Member: size_ (offset 16 bytes)
+                        > TypeDef: size_t
+                          > TypeDef: __darwin_size_t
+                            > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                > Member: position_ (offset 8 bytes)
+                  > TypeDef: MDRVA
+                    > TypeDef: uint32_t
+                      > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                > Member: size_ (offset 16 bytes)
+                  > TypeDef: size_t
+                    > TypeDef: __darwin_size_t
+                      > Primitive: long unsigned int (UnsignedInt, 8 bytes)
             > Member: data_ (offset 24 bytes)
               > Structure: <anonymous> (8 bytes)
                 > Member: length (offset 0 bytes)
@@ -610,6 +735,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: TypedMDRVA<MDString> (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: UntypedMDRVA (24 bytes)
+                  > Member: writer_ (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Structure: MinidumpFileWriter (24 bytes)
+                        > Member: file_ (offset 0 bytes)
+                          > Primitive: int (SignedInt, 4 bytes)
+                        > Member: close_file_when_destroyed_ (offset 4 bytes)
+                          > Primitive: bool (Boolean, 1 byte)
+                        > Member: position_ (offset 8 bytes)
+                          > TypeDef: MDRVA
+                            > TypeDef: uint32_t
+                              > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                        > Member: size_ (offset 16 bytes)
+                          > TypeDef: size_t
+                            > TypeDef: __darwin_size_t
+                              > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                  > Member: position_ (offset 8 bytes)
+                    > TypeDef: MDRVA
+                      > TypeDef: uint32_t
+                        > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                  > Member: size_ (offset 16 bytes)
+                    > TypeDef: size_t
+                      > TypeDef: __darwin_size_t
+                        > Primitive: long unsigned int (UnsignedInt, 8 bytes)
               > Member: data_ (offset 24 bytes)
                 > Structure: <anonymous> (8 bytes)
                   > Member: length (offset 0 bytes)
@@ -652,6 +802,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: TypedMDRVA<MDString> (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: UntypedMDRVA (24 bytes)
+                  > Member: writer_ (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Structure: MinidumpFileWriter (24 bytes)
+                        > Member: file_ (offset 0 bytes)
+                          > Primitive: int (SignedInt, 4 bytes)
+                        > Member: close_file_when_destroyed_ (offset 4 bytes)
+                          > Primitive: bool (Boolean, 1 byte)
+                        > Member: position_ (offset 8 bytes)
+                          > TypeDef: MDRVA
+                            > TypeDef: uint32_t
+                              > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                        > Member: size_ (offset 16 bytes)
+                          > TypeDef: size_t
+                            > TypeDef: __darwin_size_t
+                              > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                  > Member: position_ (offset 8 bytes)
+                    > TypeDef: MDRVA
+                      > TypeDef: uint32_t
+                        > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                  > Member: size_ (offset 16 bytes)
+                    > TypeDef: size_t
+                      > TypeDef: __darwin_size_t
+                        > Primitive: long unsigned int (UnsignedInt, 8 bytes)
               > Member: data_ (offset 24 bytes)
                 > Structure: <anonymous> (8 bytes)
                   > Member: length (offset 0 bytes)
@@ -710,6 +885,31 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: TypedMDRVA<MDString> (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: UntypedMDRVA (24 bytes)
+                  > Member: writer_ (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Structure: MinidumpFileWriter (24 bytes)
+                        > Member: file_ (offset 0 bytes)
+                          > Primitive: int (SignedInt, 4 bytes)
+                        > Member: close_file_when_destroyed_ (offset 4 bytes)
+                          > Primitive: bool (Boolean, 1 byte)
+                        > Member: position_ (offset 8 bytes)
+                          > TypeDef: MDRVA
+                            > TypeDef: uint32_t
+                              > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                        > Member: size_ (offset 16 bytes)
+                          > TypeDef: size_t
+                            > TypeDef: __darwin_size_t
+                              > Primitive: long unsigned int (UnsignedInt, 8 bytes)
+                  > Member: position_ (offset 8 bytes)
+                    > TypeDef: MDRVA
+                      > TypeDef: uint32_t
+                        > Primitive: unsigned int (UnsignedInt, 4 bytes)
+                  > Member: size_ (offset 16 bytes)
+                    > TypeDef: size_t
+                      > TypeDef: __darwin_size_t
+                        > Primitive: long unsigned int (UnsignedInt, 8 bytes)
               > Member: data_ (offset 24 bytes)
                 > Structure: <anonymous> (8 bytes)
                   > Member: length (offset 0 bytes)
