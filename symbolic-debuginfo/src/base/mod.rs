@@ -511,7 +511,12 @@ impl<'data> FileInfo<'data> {
     }
 
     /// Creates a `FileInfo` from a joined path by trying to split it.
-    #[cfg(any(feature = "breakpad", feature = "ms", feature = "sourcebundle"))]
+    #[cfg(any(
+        feature = "breakpad",
+        feature = "ms",
+        feature = "sourcebundle",
+        feature = "wasm-sourcemap"
+    ))]
     pub fn from_path(path: &'data [u8]) -> Self {
         let (dir, name) = symbolic_common::split_path_bytes(path);
 
