@@ -91,14 +91,6 @@ where
             return Err(ResolvedState::Unknown);
         };
 
-        if let di::Type::StructureType(structure) = &ty
-            && (structure.members.len() > usize::from(u16::MAX)
-                || structure.base_classes.len() > usize::from(u8::MAX))
-        {
-            entry.insert(ResolvedState::Unknown);
-            return Err(ResolvedState::Unknown);
-        }
-
         entry.insert(ResolvedState::Pending);
         Ok(Resolved::new(ty_ref, ty))
     }
