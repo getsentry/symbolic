@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Fixes**
+
+- Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice, which halves its peak memory use. Before, a file larger than about 2 GiB exhausted the 4 GiB WASM heap and aborted the module. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
+
 ## 14.0.0-alpha.7
 
 **Features**
@@ -8,7 +14,6 @@
 
 **Fixes**
 
-- Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice, which halves its peak memory use. Before, a file larger than about 2 GiB exhausted the 4 GiB WASM heap and aborted the module. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
 - Skip only the affected function in `AsciiCfiWriter` when the unwind info of a PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1224](https://github.com/getsentry/symbolic/pull/1224))
 - Skip only the affected function in `AsciiCfiWriter` when the unwind info of an ARM64 PE function cannot be read, instead of aborting CFI generation for the rest of the module. ([#1225](https://github.com/getsentry/symbolic/pull/1225))
 - Skip only the affected FDE in `AsciiCfiWriter` when its DWARF call frame instructions cannot be evaluated, instead of aborting CFI generation for the rest of the module. ([#1226](https://github.com/getsentry/symbolic/pull/1226))
