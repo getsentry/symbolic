@@ -6,19 +6,25 @@ use smallvec::SmallVec;
 use symbolic_common::{CpuFamily, register::Register};
 
 use crate::base::{Function, VariableKind};
+use crate::pdb::type_resolver::TypeResolver;
 use crate::pdb::{PdbDebugInfo, register, variables};
 
 /// A stack for assembling function trees from lists of nested functions.
-pub struct FunctionStack<'a> {
-    debug_info: &'a PdbDebugInfo<'a>,
-    stack: Vec<FunctionBuilder<'a>>,
+pub struct FunctionStack<'scope, 'data> {
+    debug_info: &'scope PdbDebugInfo<'data>,
+    type_resolver: &'scope TypeResolver<'data>,
+    stack: Vec<FunctionBuilder<'scope, 'data>>,
 }
 
-impl<'a> FunctionStack<'a> {
+impl<'scope, 'data> FunctionStack<'scope, 'data> {
     /// Creates a new function stack.
-    pub fn new(debug_info: &'a PdbDebugInfo<'a>) -> Self {
+    pub fn new(
+        debug_info: &'scope PdbDebugInfo<'data>,
+        type_resolver: &'scope TypeResolver<'data>,
+    ) -> Self {
         FunctionStack {
             debug_info,
+            type_resolver,
             stack: Vec::with_capacity(16),
         }
     }
@@ -28,28 +34,32 @@ impl<'a> FunctionStack<'a> {
     pub fn standalone(
         &self,
         depth: isize,
-        function: Function<'a>,
+        function: Function<'data>,
         frame: Frame,
-    ) -> FunctionBuilder<'a> {
-        FunctionBuilder::new(self.debug_info, depth, function, frame)
+    ) -> FunctionBuilder<'scope, 'data> {
+        FunctionBuilder::new(self.debug_info, self.type_resolver, depth, function, frame)
     }
 
     /// Creates a [`FunctionBuilder`] inheriting information from this [`FunctionStack`] for in-lined
     /// functions.
-    pub fn inlinee(&self, depth: isize, function: Function<'a>) -> FunctionBuilder<'a> {
+    pub fn inlinee(
+        &self,
+        depth: isize,
+        function: Function<'data>,
+    ) -> FunctionBuilder<'scope, 'data> {
         let frame = self.stack.last().map(|f| f.frame).unwrap_or_default();
-        FunctionBuilder::new(self.debug_info, depth, function, frame)
+        FunctionBuilder::new(self.debug_info, self.type_resolver, depth, function, frame)
     }
 
     /// Returns the top of the stack.
-    pub fn top_mut(&mut self) -> Option<&mut FunctionBuilder<'a>> {
+    pub fn top_mut(&mut self) -> Option<&mut FunctionBuilder<'scope, 'data>> {
         self.stack.last_mut()
     }
 
     /// Finalizes and pushes a new function onto the stack at the given depth.
     ///
     /// This assumes that [`Self::flush`] has been called previously.
-    pub fn push(&mut self, mut function: FunctionBuilder<'a>) {
+    pub fn push(&mut self, mut function: FunctionBuilder<'scope, 'data>) {
         // TODO: figure out what to do with functions that have no more lines
         // after sanitization
         sanitize_lines(&mut function.function);
@@ -66,7 +76,7 @@ impl<'a> FunctionStack<'a> {
     /// After this operation, the stack is either empty or its top function (see `peek`) will have a
     /// depth lower than the given depth. This allows to push new functions at this depth onto the
     /// stack.
-    pub fn flush(&mut self, depth: isize, destination: &mut Vec<Function<'a>>) {
+    pub fn flush(&mut self, depth: isize, destination: &mut Vec<Function<'data>>) {
         // Pull functions from the stack. Inline functions are folded into their parents
         // transitively, while regular functions are pushed to `destination`.
         // This also works when functions and inlinees are interleaved.
@@ -102,17 +112,17 @@ impl<'a> FunctionStack<'a> {
 }
 
 /// A function being built and used withing a [`FunctionStack`].
-pub struct FunctionBuilder<'a> {
-    debug_info: &'a PdbDebugInfo<'a>,
+pub struct FunctionBuilder<'scope, 'data> {
+    debug_info: &'scope PdbDebugInfo<'data>,
     depth: isize,
-    function: Function<'a>,
+    function: Function<'data>,
     frame: Frame,
-    variables: Vec<variables::Scope<'a>>,
+    variables: Vec<variables::Scope<'scope, 'data>>,
 }
 
-impl<'a> FunctionBuilder<'a> {
+impl<'scope, 'data> FunctionBuilder<'scope, 'data> {
     /// Visitor for each symbol which is parsed within the scope of the function.
-    pub fn visit_for_variables(&mut self, depth: isize, symbol: pdb::Result<SymbolData<'a>>) {
+    pub fn visit_for_variables(&mut self, depth: isize, symbol: pdb::Result<SymbolData<'data>>) {
         let Some(vars) = self.variables.last_mut() else {
             return;
         };
@@ -136,9 +146,10 @@ impl<'a> FunctionBuilder<'a> {
     }
 
     fn new(
-        debug_info: &'a PdbDebugInfo<'a>,
+        debug_info: &'scope PdbDebugInfo<'data>,
+        type_resolver: &'scope TypeResolver<'data>,
         depth: isize,
-        function: Function<'a>,
+        function: Function<'data>,
         frame: Frame,
     ) -> Self {
         let bounds = function.address..function.address + function.size;
@@ -149,6 +160,7 @@ impl<'a> FunctionBuilder<'a> {
             frame,
             variables: vec![variables::Scope::new(
                 debug_info,
+                type_resolver,
                 depth,
                 Some(bounds),
                 frame,

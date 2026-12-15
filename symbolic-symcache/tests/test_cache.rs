@@ -104,11 +104,11 @@ fn test_load_header_linux() -> Result<(), Error> {
         functions: 697,
         source_locations: 8431,
         ranges: 6975,
-        string_bytes: 56493,
-        variables: 548,
-        variable_locations: 1610,
-        types: 348,
-        structure_members: 325,
+        string_bytes: 62247,
+        variables: 4695,
+        variable_locations: 6788,
+        types: 841,
+        structure_members: 740,
     }
     "#);
     Ok(())
@@ -138,11 +138,11 @@ fn test_load_header_macos() -> Result<(), Error> {
         functions: 639,
         source_locations: 7382,
         ranges: 5965,
-        string_bytes: 50320,
-        variables: 477,
-        variable_locations: 1098,
-        types: 352,
-        structure_members: 526,
+        string_bytes: 53039,
+        variables: 1578,
+        variable_locations: 2316,
+        types: 477,
+        structure_members: 610,
     }
     "#);
     Ok(())

@@ -385,6 +385,16 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QGlibNetworkInformationBackendFactory (16 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QNetworkInformationBackendFactory (16 bytes)
+                  > Base class (offset 0 bytes)
+                    > Structure: QObject (16 bytes)
+                      > Member: _vptr$QObject (offset 0 bytes)
+                        > Pointer (8 bytes)
+                          > Pointer (8 bytes)
+                            > Unknown
+                      > Member: d_ptr (offset 8 bytes)
+                        > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
         0x19b2..0x19c5: register rsi
 
   > 0x19c5: _ZN8QPointerI7QObjectEaSEPS0_ (0x2d)
@@ -455,12 +465,32 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                             > Member: _q_value (offset 0 bytes)
                               > TypeDef: Type
                                 > Structure: atomic<int> (4 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<int, true> (4 bytes)
+                                      > Base class (offset 0 bytes)
+                                        > Structure: __atomic_base<int, false> (4 bytes)
+                                          > Member: __a_ (offset 0 bytes)
+                                            > Structure: __cxx_atomic_impl<int, std::__1::__cxx_atomic_base_impl<int> > (4 bytes)
+                                              > Base class (offset 0 bytes)
+                                                > Structure: __cxx_atomic_base_impl<int> (4 bytes)
+                                                  > Member: __a_value (offset 0 bytes)
+                                                    > Primitive: int (SignedInt, 4 bytes)
                       > Member: strongref (offset 4 bytes)
                         > TypeDef: QBasicAtomicInt
                           > Structure: QBasicAtomicInteger<int> (4 bytes)
                             > Member: _q_value (offset 0 bytes)
                               > TypeDef: Type
                                 > Structure: atomic<int> (4 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<int, true> (4 bytes)
+                                      > Base class (offset 0 bytes)
+                                        > Structure: __atomic_base<int, false> (4 bytes)
+                                          > Member: __a_ (offset 0 bytes)
+                                            > Structure: __cxx_atomic_impl<int, std::__1::__cxx_atomic_base_impl<int> > (4 bytes)
+                                              > Base class (offset 0 bytes)
+                                                > Structure: __cxx_atomic_base_impl<int> (4 bytes)
+                                                  > Member: __a_value (offset 0 bytes)
+                                                    > Primitive: int (SignedInt, 4 bytes)
                       > Member: destroyer (offset 8 bytes)
                         > TypeDef: DestroyerFn
                           > Pointer (8 bytes)
@@ -487,6 +517,16 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                       > Member: _q_value (offset 0 bytes)
                         > TypeDef: Type
                           > Structure: atomic<int> (4 bytes)
+                            > Base class (offset 0 bytes)
+                              > Structure: __atomic_base<int, true> (4 bytes)
+                                > Base class (offset 0 bytes)
+                                  > Structure: __atomic_base<int, false> (4 bytes)
+                                    > Member: __a_ (offset 0 bytes)
+                                      > Structure: __cxx_atomic_impl<int, std::__1::__cxx_atomic_base_impl<int> > (4 bytes)
+                                        > Base class (offset 0 bytes)
+                                          > Structure: __cxx_atomic_base_impl<int> (4 bytes)
+                                            > Member: __a_value (offset 0 bytes)
+                                              > Primitive: int (SignedInt, 4 bytes)
                 0x19e8..0x19eb: register rcx
 
             > 0x19e8: _ZN10QAtomicOpsIiE5derefIiEEbRNSt3__16atomicIT_EE (0x3)
@@ -496,6 +536,16 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   type:
                     > Pointer (8 bytes)
                       > Structure: atomic<int> (4 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: __atomic_base<int, true> (4 bytes)
+                            > Base class (offset 0 bytes)
+                              > Structure: __atomic_base<int, false> (4 bytes)
+                                > Member: __a_ (offset 0 bytes)
+                                  > Structure: __cxx_atomic_impl<int, std::__1::__cxx_atomic_base_impl<int> > (4 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __cxx_atomic_base_impl<int> (4 bytes)
+                                        > Member: __a_value (offset 0 bytes)
+                                          > Primitive: int (SignedInt, 4 bytes)
                   0x19e8..0x19eb: register rcx
 
               > 0x19e8: _ZNSt3__113__atomic_baseIiLb1EE9fetch_subB8fn210108EiNS_12memory_orderE (0x3)
@@ -505,6 +555,14 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                     type:
                       > Pointer (8 bytes)
                         > Structure: __atomic_base<int, true> (4 bytes)
+                          > Base class (offset 0 bytes)
+                            > Structure: __atomic_base<int, false> (4 bytes)
+                              > Member: __a_ (offset 0 bytes)
+                                > Structure: __cxx_atomic_impl<int, std::__1::__cxx_atomic_base_impl<int> > (4 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __cxx_atomic_base_impl<int> (4 bytes)
+                                      > Member: __a_value (offset 0 bytes)
+                                        > Primitive: int (SignedInt, 4 bytes)
                     0x19e8..0x19eb: register rcx
 
                 > 0x19e8: _ZNSt3__122__cxx_atomic_fetch_subB8fn210108IiEET_PNS_22__cxx_atomic_base_implIS1_EES1_NS_12memory_orderE (0x3)
@@ -578,6 +636,45 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Structure: QGlibNetworkInformationBackend (64 bytes)
+            > Base class (offset 0 bytes)
+              > Structure: QNetworkInformationBackend (40 bytes)
+                > Base class (offset 0 bytes)
+                  > Structure: QObject (16 bytes)
+                    > Member: _vptr$QObject (offset 0 bytes)
+                      > Pointer (8 bytes)
+                        > Pointer (8 bytes)
+                          > Unknown
+                    > Member: d_ptr (offset 8 bytes)
+                      > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
+                > Member: m_lock (offset 16 bytes)
+                  > Structure: QReadWriteLock (8 bytes)
+                    > Member: d_ptr (offset 0 bytes)
+                      > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                            > Member: _q_value (offset 0 bytes)
+                              > TypeDef: AtomicType
+                                > TypeDef: Type
+                                  > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                        > Member: __a_ (offset 0 bytes)
+                                          > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                            > Base class (offset 0 bytes)
+                                              > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                                > Member: __a_value (offset 0 bytes)
+                                                  > Pointer (8 bytes)
+                                                    > Structure: QReadWriteLockPrivate (<unknown size>)
+                > Member: m_reachability (offset 24 bytes)
+                  > TypeDef: Reachability
+                    > Unknown
+                > Member: m_transportMedium (offset 28 bytes)
+                  > TypeDef: TransportMedium
+                    > Unknown
+                > Member: m_behindCaptivePortal (offset 32 bytes)
+                  > Primitive: bool (Boolean, 1 byte)
+                > Member: m_metered (offset 33 bytes)
+                  > Primitive: bool (Boolean, 1 byte)
             > Member: networkMonitor (offset 40 bytes)
               > Pointer (8 bytes)
                 > TypeDef: GNetworkMonitor
@@ -602,10 +699,33 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QNetworkInformationBackend (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QObject (16 bytes)
+                  > Member: _vptr$QObject (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Pointer (8 bytes)
+                        > Unknown
+                  > Member: d_ptr (offset 8 bytes)
+                    > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
               > Member: m_lock (offset 16 bytes)
                 > Structure: QReadWriteLock (8 bytes)
                   > Member: d_ptr (offset 0 bytes)
                     > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                      > Base class (offset 0 bytes)
+                        > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                          > Member: _q_value (offset 0 bytes)
+                            > TypeDef: AtomicType
+                              > TypeDef: Type
+                                > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                      > Member: __a_ (offset 0 bytes)
+                                        > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                          > Base class (offset 0 bytes)
+                                            > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                              > Member: __a_value (offset 0 bytes)
+                                                > Pointer (8 bytes)
+                                                  > Structure: QReadWriteLockPrivate (<unknown size>)
               > Member: m_reachability (offset 24 bytes)
                 > TypeDef: Reachability
                   > Unknown
@@ -638,6 +758,45 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Structure: QGlibNetworkInformationBackend (64 bytes)
+            > Base class (offset 0 bytes)
+              > Structure: QNetworkInformationBackend (40 bytes)
+                > Base class (offset 0 bytes)
+                  > Structure: QObject (16 bytes)
+                    > Member: _vptr$QObject (offset 0 bytes)
+                      > Pointer (8 bytes)
+                        > Pointer (8 bytes)
+                          > Unknown
+                    > Member: d_ptr (offset 8 bytes)
+                      > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
+                > Member: m_lock (offset 16 bytes)
+                  > Structure: QReadWriteLock (8 bytes)
+                    > Member: d_ptr (offset 0 bytes)
+                      > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                            > Member: _q_value (offset 0 bytes)
+                              > TypeDef: AtomicType
+                                > TypeDef: Type
+                                  > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                        > Member: __a_ (offset 0 bytes)
+                                          > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                            > Base class (offset 0 bytes)
+                                              > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                                > Member: __a_value (offset 0 bytes)
+                                                  > Pointer (8 bytes)
+                                                    > Structure: QReadWriteLockPrivate (<unknown size>)
+                > Member: m_reachability (offset 24 bytes)
+                  > TypeDef: Reachability
+                    > Unknown
+                > Member: m_transportMedium (offset 28 bytes)
+                  > TypeDef: TransportMedium
+                    > Unknown
+                > Member: m_behindCaptivePortal (offset 32 bytes)
+                  > Primitive: bool (Boolean, 1 byte)
+                > Member: m_metered (offset 33 bytes)
+                  > Primitive: bool (Boolean, 1 byte)
             > Member: networkMonitor (offset 40 bytes)
               > Pointer (8 bytes)
                 > TypeDef: GNetworkMonitor
@@ -684,10 +843,33 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QNetworkInformationBackend (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QObject (16 bytes)
+                  > Member: _vptr$QObject (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Pointer (8 bytes)
+                        > Unknown
+                  > Member: d_ptr (offset 8 bytes)
+                    > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
               > Member: m_lock (offset 16 bytes)
                 > Structure: QReadWriteLock (8 bytes)
                   > Member: d_ptr (offset 0 bytes)
                     > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                      > Base class (offset 0 bytes)
+                        > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                          > Member: _q_value (offset 0 bytes)
+                            > TypeDef: AtomicType
+                              > TypeDef: Type
+                                > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                      > Member: __a_ (offset 0 bytes)
+                                        > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                          > Base class (offset 0 bytes)
+                                            > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                              > Member: __a_value (offset 0 bytes)
+                                                > Pointer (8 bytes)
+                                                  > Structure: QReadWriteLockPrivate (<unknown size>)
               > Member: m_reachability (offset 24 bytes)
                 > TypeDef: Reachability
                   > Unknown
@@ -724,6 +906,21 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
               > Structure: QReadWriteLock (8 bytes)
                 > Member: d_ptr (offset 0 bytes)
                   > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                    > Base class (offset 0 bytes)
+                      > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Member: _q_value (offset 0 bytes)
+                          > TypeDef: AtomicType
+                            > TypeDef: Type
+                              > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                > Base class (offset 0 bytes)
+                                  > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                    > Member: __a_ (offset 0 bytes)
+                                      > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                        > Base class (offset 0 bytes)
+                                          > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                            > Member: __a_value (offset 0 bytes)
+                                              > Pointer (8 bytes)
+                                                > Structure: QReadWriteLockPrivate (<unknown size>)
           0x1529..0x1552: register rbx
 
       > 0x1529: _ZN12QWriteLocker6relockEv (0x29)
@@ -741,6 +938,21 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   > Structure: QReadWriteLock (8 bytes)
                     > Member: d_ptr (offset 0 bytes)
                       > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                            > Member: _q_value (offset 0 bytes)
+                              > TypeDef: AtomicType
+                                > TypeDef: Type
+                                  > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                        > Member: __a_ (offset 0 bytes)
+                                          > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                            > Base class (offset 0 bytes)
+                                              > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                                > Member: __a_value (offset 0 bytes)
+                                                  > Pointer (8 bytes)
+                                                    > Structure: QReadWriteLockPrivate (<unknown size>)
               0x1529..0x154b: register rbx
 
           > 0x1529: _ZN14QDeadlineTimerC2ENS_15ForeverConstantEN2Qt9TimerTypeE (0x19)
@@ -766,10 +978,33 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QNetworkInformationBackend (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QObject (16 bytes)
+                  > Member: _vptr$QObject (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Pointer (8 bytes)
+                        > Unknown
+                  > Member: d_ptr (offset 8 bytes)
+                    > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
               > Member: m_lock (offset 16 bytes)
                 > Structure: QReadWriteLock (8 bytes)
                   > Member: d_ptr (offset 0 bytes)
                     > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                      > Base class (offset 0 bytes)
+                        > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                          > Member: _q_value (offset 0 bytes)
+                            > TypeDef: AtomicType
+                              > TypeDef: Type
+                                > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                      > Member: __a_ (offset 0 bytes)
+                                        > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                          > Base class (offset 0 bytes)
+                                            > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                              > Member: __a_value (offset 0 bytes)
+                                                > Pointer (8 bytes)
+                                                  > Structure: QReadWriteLockPrivate (<unknown size>)
               > Member: m_reachability (offset 24 bytes)
                 > TypeDef: Reachability
                   > Unknown
@@ -800,6 +1035,21 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
               > Structure: QReadWriteLock (8 bytes)
                 > Member: d_ptr (offset 0 bytes)
                   > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                    > Base class (offset 0 bytes)
+                      > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Member: _q_value (offset 0 bytes)
+                          > TypeDef: AtomicType
+                            > TypeDef: Type
+                              > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                > Base class (offset 0 bytes)
+                                  > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                    > Member: __a_ (offset 0 bytes)
+                                      > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                        > Base class (offset 0 bytes)
+                                          > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                            > Member: __a_value (offset 0 bytes)
+                                              > Pointer (8 bytes)
+                                                > Structure: QReadWriteLockPrivate (<unknown size>)
           0x1587..0x159f: register rbx
 
       > 0x1587: _ZN12QWriteLocker6relockEv (0x18)
@@ -815,6 +1065,21 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   > Structure: QReadWriteLock (8 bytes)
                     > Member: d_ptr (offset 0 bytes)
                       > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                            > Member: _q_value (offset 0 bytes)
+                              > TypeDef: AtomicType
+                                > TypeDef: Type
+                                  > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                        > Member: __a_ (offset 0 bytes)
+                                          > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                            > Base class (offset 0 bytes)
+                                              > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                                > Member: __a_value (offset 0 bytes)
+                                                  > Pointer (8 bytes)
+                                                    > Structure: QReadWriteLockPrivate (<unknown size>)
               0x1587..0x159f: register rbx
 
           > 0x1587: _ZN14QDeadlineTimerC2ENS_15ForeverConstantEN2Qt9TimerTypeE (0xf)
@@ -832,10 +1097,33 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QNetworkInformationBackend (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QObject (16 bytes)
+                  > Member: _vptr$QObject (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Pointer (8 bytes)
+                        > Unknown
+                  > Member: d_ptr (offset 8 bytes)
+                    > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
               > Member: m_lock (offset 16 bytes)
                 > Structure: QReadWriteLock (8 bytes)
                   > Member: d_ptr (offset 0 bytes)
                     > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                      > Base class (offset 0 bytes)
+                        > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                          > Member: _q_value (offset 0 bytes)
+                            > TypeDef: AtomicType
+                              > TypeDef: Type
+                                > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                      > Member: __a_ (offset 0 bytes)
+                                        > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                          > Base class (offset 0 bytes)
+                                            > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                              > Member: __a_value (offset 0 bytes)
+                                                > Pointer (8 bytes)
+                                                  > Structure: QReadWriteLockPrivate (<unknown size>)
               > Member: m_reachability (offset 24 bytes)
                 > TypeDef: Reachability
                   > Unknown
@@ -888,6 +1176,45 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Structure: QGlibNetworkInformationBackend (64 bytes)
+            > Base class (offset 0 bytes)
+              > Structure: QNetworkInformationBackend (40 bytes)
+                > Base class (offset 0 bytes)
+                  > Structure: QObject (16 bytes)
+                    > Member: _vptr$QObject (offset 0 bytes)
+                      > Pointer (8 bytes)
+                        > Pointer (8 bytes)
+                          > Unknown
+                    > Member: d_ptr (offset 8 bytes)
+                      > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
+                > Member: m_lock (offset 16 bytes)
+                  > Structure: QReadWriteLock (8 bytes)
+                    > Member: d_ptr (offset 0 bytes)
+                      > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                            > Member: _q_value (offset 0 bytes)
+                              > TypeDef: AtomicType
+                                > TypeDef: Type
+                                  > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                        > Member: __a_ (offset 0 bytes)
+                                          > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                            > Base class (offset 0 bytes)
+                                              > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                                > Member: __a_value (offset 0 bytes)
+                                                  > Pointer (8 bytes)
+                                                    > Structure: QReadWriteLockPrivate (<unknown size>)
+                > Member: m_reachability (offset 24 bytes)
+                  > TypeDef: Reachability
+                    > Unknown
+                > Member: m_transportMedium (offset 28 bytes)
+                  > TypeDef: TransportMedium
+                    > Unknown
+                > Member: m_behindCaptivePortal (offset 32 bytes)
+                  > Primitive: bool (Boolean, 1 byte)
+                > Member: m_metered (offset 33 bytes)
+                  > Primitive: bool (Boolean, 1 byte)
             > Member: networkMonitor (offset 40 bytes)
               > Pointer (8 bytes)
                 > TypeDef: GNetworkMonitor
@@ -917,10 +1244,33 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QNetworkInformationBackend (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QObject (16 bytes)
+                  > Member: _vptr$QObject (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Pointer (8 bytes)
+                        > Unknown
+                  > Member: d_ptr (offset 8 bytes)
+                    > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
               > Member: m_lock (offset 16 bytes)
                 > Structure: QReadWriteLock (8 bytes)
                   > Member: d_ptr (offset 0 bytes)
                     > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                      > Base class (offset 0 bytes)
+                        > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                          > Member: _q_value (offset 0 bytes)
+                            > TypeDef: AtomicType
+                              > TypeDef: Type
+                                > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                      > Member: __a_ (offset 0 bytes)
+                                        > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                          > Base class (offset 0 bytes)
+                                            > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                              > Member: __a_value (offset 0 bytes)
+                                                > Pointer (8 bytes)
+                                                  > Structure: QReadWriteLockPrivate (<unknown size>)
               > Member: m_reachability (offset 24 bytes)
                 > TypeDef: Reachability
                   > Unknown
@@ -952,6 +1302,21 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
               > Structure: QReadWriteLock (8 bytes)
                 > Member: d_ptr (offset 0 bytes)
                   > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                    > Base class (offset 0 bytes)
+                      > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Member: _q_value (offset 0 bytes)
+                          > TypeDef: AtomicType
+                            > TypeDef: Type
+                              > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                > Base class (offset 0 bytes)
+                                  > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                    > Member: __a_ (offset 0 bytes)
+                                      > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                        > Base class (offset 0 bytes)
+                                          > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                            > Member: __a_value (offset 0 bytes)
+                                              > Pointer (8 bytes)
+                                                > Structure: QReadWriteLockPrivate (<unknown size>)
           0x1653..0x1675: register rdi
 
       > 0x1653: _ZN12QWriteLocker6relockEv (0x22)
@@ -967,6 +1332,21 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                   > Structure: QReadWriteLock (8 bytes)
                     > Member: d_ptr (offset 0 bytes)
                       > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                        > Base class (offset 0 bytes)
+                          > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                            > Member: _q_value (offset 0 bytes)
+                              > TypeDef: AtomicType
+                                > TypeDef: Type
+                                  > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                    > Base class (offset 0 bytes)
+                                      > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                        > Member: __a_ (offset 0 bytes)
+                                          > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                            > Base class (offset 0 bytes)
+                                              > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                                > Member: __a_value (offset 0 bytes)
+                                                  > Pointer (8 bytes)
+                                                    > Structure: QReadWriteLockPrivate (<unknown size>)
               0x1653..0x1675: register rdi
 
           > 0x1653: _ZN14QDeadlineTimerC2ENS_15ForeverConstantEN2Qt9TimerTypeE (0x19)
@@ -990,10 +1370,33 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > Pointer (8 bytes)
             > Structure: QNetworkInformationBackend (40 bytes)
+              > Base class (offset 0 bytes)
+                > Structure: QObject (16 bytes)
+                  > Member: _vptr$QObject (offset 0 bytes)
+                    > Pointer (8 bytes)
+                      > Pointer (8 bytes)
+                        > Unknown
+                  > Member: d_ptr (offset 8 bytes)
+                    > Structure: QScopedPointer<QObjectData, QScopedPointerDeleter<QObjectData> > (<unknown size>)
               > Member: m_lock (offset 16 bytes)
                 > Structure: QReadWriteLock (8 bytes)
                   > Member: d_ptr (offset 0 bytes)
                     > Structure: QAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                      > Base class (offset 0 bytes)
+                        > Structure: QBasicAtomicPointer<QReadWriteLockPrivate> (8 bytes)
+                          > Member: _q_value (offset 0 bytes)
+                            > TypeDef: AtomicType
+                              > TypeDef: Type
+                                > Structure: atomic<QReadWriteLockPrivate *> (8 bytes)
+                                  > Base class (offset 0 bytes)
+                                    > Structure: __atomic_base<QReadWriteLockPrivate *, false> (8 bytes)
+                                      > Member: __a_ (offset 0 bytes)
+                                        > Structure: __cxx_atomic_impl<QReadWriteLockPrivate *, std::__1::__cxx_atomic_base_impl<QReadWriteLockPrivate *> > (8 bytes)
+                                          > Base class (offset 0 bytes)
+                                            > Structure: __cxx_atomic_base_impl<QReadWriteLockPrivate *> (8 bytes)
+                                              > Member: __a_value (offset 0 bytes)
+                                                > Pointer (8 bytes)
+                                                  > Structure: QReadWriteLockPrivate (<unknown size>)
               > Member: m_reachability (offset 24 bytes)
                 > TypeDef: Reachability
                   > Unknown

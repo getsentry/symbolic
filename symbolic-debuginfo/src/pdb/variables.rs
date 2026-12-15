@@ -11,21 +11,26 @@ use pdb_addr2line::pdb::{
 };
 use symbolic_common::{CpuFamily, register::Register};
 
-use crate::pdb::{PdbDebugInfo, PdbTypeRef, function_stack};
+use crate::pdb::type_resolver::TypeResolver;
+use crate::pdb::{PdbDebugInfo, function_stack};
 use crate::{TypeRef, Variable, VariableKind, VariableLocation, VariableLocationInfo};
 
 /// A key which identifies a local variable.
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 struct LocalKey<'a> {
     name: &'a str,
-    ty: Option<&'a TypeRef>,
+    type_index: TypeIndex,
 }
 
 impl<'a> LocalKey<'a> {
-    fn new(var: &'a Variable<'a>) -> Self {
+    fn new(var: &'a Variable<'_>, raw_index: TypeIndex) -> Self {
         Self {
             name: &var.name,
-            ty: var.ty.as_ref(),
+            type_index: var
+                .ty
+                .as_ref()
+                .and_then(TypeRef::as_pdb)
+                .map_or(raw_index, |ty| ty.index),
         }
     }
 }
@@ -33,9 +38,11 @@ impl<'a> LocalKey<'a> {
 /// A scope which variables belong to.
 ///
 /// The scope collects its variables and all variables in that scope are bounded by it.
-pub struct Scope<'a> {
+pub struct Scope<'scope, 'data> {
     /// The [`PdbDebugInfo`] of the pdb being processed.
-    debug_info: &'a PdbDebugInfo<'a>,
+    debug_info: &'scope PdbDebugInfo<'data>,
+    /// A [`TypeResolver`] which can resolve cross-module type references.
+    type_resolver: &'scope TypeResolver<'data>,
     /// The depth of the scope.
     depth: isize,
     /// The address bounds of the scope.
@@ -47,26 +54,31 @@ pub struct Scope<'a> {
     /// Whether [`Self::visit`] expects a range specifier and can attribute it to the latest variable.
     expect_range_symbol: bool,
     /// Append only list of locals discovered from `S_LOCAL` symbols.
-    locals: Vec<Variable<'a>>,
+    locals: Vec<Variable<'data>>,
     /// Hash table referencing `locals` keyed with a [`LocalKey`].
-    locals_by_key: HashTable<usize>,
+    ///
+    /// The first element of the tuple is the index into `locals`, the second a fallback for when
+    /// the cross module type index cannot be resolved.
+    locals_by_key: HashTable<(usize, TypeIndex)>,
     /// A list of single record variables which inherit the outer scope and are generally less
     /// accurate than `S_LOCAL` directives.
-    single_record_variables: Vec<Variable<'a>>,
+    single_record_variables: Vec<(Variable<'data>, TypeIndex)>,
     /// A hasher used for [`Self::locals_by_key`].
     hasher: DefaultHashBuilder,
 }
 
-impl<'a> Scope<'a> {
+impl<'scope, 'data> Scope<'scope, 'data> {
     /// Creates a new scope.
     pub fn new(
-        debug_info: &'a PdbDebugInfo<'a>,
+        debug_info: &'scope PdbDebugInfo<'data>,
+        type_resolver: &'scope TypeResolver<'data>,
         depth: isize,
         bounds: Option<Range<u64>>,
         frame: function_stack::Frame,
     ) -> Self {
         Self {
             debug_info,
+            type_resolver,
             depth,
             bounds,
             frame,
@@ -89,7 +101,13 @@ impl<'a> Scope<'a> {
             }
             bounds
         });
-        Self::new(self.debug_info, self.depth + 1, bounds, self.frame)
+        Self::new(
+            self.debug_info,
+            self.type_resolver,
+            self.depth + 1,
+            bounds,
+            self.frame,
+        )
     }
 
     /// Returns the depth of this [`Scope`].
@@ -98,36 +116,43 @@ impl<'a> Scope<'a> {
     }
 
     /// Consumes the [`Scope`] and returns all collected variables.
-    pub fn into_variables(mut self) -> Vec<Variable<'a>> {
+    pub fn into_variables(mut self) -> Vec<Variable<'data>> {
         let mut single_vars = std::mem::take(&mut self.single_record_variables);
-        single_vars.retain(|var| !self.has_local(LocalKey::new(var)));
+        single_vars.retain(|(var, type_index)| !self.has_local(LocalKey::new(var, *type_index)));
 
         let mut result = std::mem::take(&mut self.locals);
         for local in &mut result {
             local.locations.sort_by_key(|location| location.address);
         }
-        result.extend(single_vars);
+        result.extend(single_vars.into_iter().map(|(var, _)| var));
 
         result
     }
 
     /// Interprets the `symbol` and adds its information to the [`Scope`].
-    pub fn visit(&mut self, symbol: pdb::Result<SymbolData<'a>>) {
+    pub fn visit(&mut self, symbol: pdb::Result<SymbolData<'data>>) {
         use SymbolData::*;
         match symbol {
             Ok(RegisterVariable(local)) => self.add_single_record_variable(local),
             Ok(RegisterRelative(local)) => self.add_single_record_variable(local),
             Ok(Local(local)) => {
                 self.expect_range_symbol = !local.flags.isoptimizedout;
-                self.push_local(Variable {
-                    name: local.name.to_string(),
-                    ty: Some(PdbTypeRef::new(local.type_index).into()),
-                    kind: match local.flags.isparam {
-                        true => VariableKind::Parameter,
-                        false => VariableKind::Local,
+                let ty = self
+                    .type_resolver
+                    .resolve_type(local.type_index)
+                    .map(Into::into);
+                self.push_local(
+                    Variable {
+                        name: local.name.to_string(),
+                        ty,
+                        kind: match local.flags.isparam {
+                            true => VariableKind::Parameter,
+                            false => VariableKind::Local,
+                        },
+                        locations: Vec::new(),
                     },
-                    locations: Vec::new(),
-                });
+                    local.type_index,
+                );
             }
             Ok(DefRangeRegister(symbol)) => self.add_def_range(symbol),
             Ok(DefRangeRegisterRelative(symbol)) => self.add_def_range(symbol),
@@ -144,22 +169,24 @@ impl<'a> Scope<'a> {
         }
     }
 
-    fn push_local(&mut self, local: Variable<'a>) {
-        let next_idx = self.locals.len();
+    fn push_local(&mut self, local: Variable<'data>, type_index: TypeIndex) {
+        let entry = (self.locals.len(), type_index);
         self.locals.push(local);
 
-        let hasher = |idx: &usize| {
-            let key = LocalKey::new(&self.locals[*idx]);
+        let hasher = |&(idx, type_index): &(usize, TypeIndex)| {
+            let key = LocalKey::new(&self.locals[idx], type_index);
             self.hasher.hash_one(key)
         };
         self.locals_by_key
-            .insert_unique(hasher(&next_idx), next_idx, hasher);
+            .insert_unique(hasher(&entry), entry, hasher);
     }
 
     fn has_local(&self, key: LocalKey<'_>) -> bool {
         let hash = self.hasher.hash_one(key);
         self.locals_by_key
-            .find(hash, |idx| LocalKey::new(&self.locals[*idx]) == key)
+            .find(hash, |&(idx, type_index)| {
+                LocalKey::new(&self.locals[idx], type_index) == key
+            })
             .is_some()
     }
 
@@ -205,22 +232,24 @@ impl<'a> Scope<'a> {
 
     fn add_single_record_variable<T>(&mut self, var: T)
     where
-        T: SingleRecordVariable<'a>,
+        T: SingleRecordVariable<'data>,
     {
         // A range symbol cannot follow a single record variable.
         self.expect_range_symbol = false;
 
-        let name = var.name().to_string();
-        let ty = PdbTypeRef::new(var.type_index()).into();
+        let type_index = var.type_index();
+        let mut variable = Variable {
+            name: var.name().to_string(),
+            ty: self.type_resolver.resolve_type(type_index).map(Into::into),
+            kind: var.kind(),
+            locations: Vec::new(),
+        };
 
         // Check if there is an already higher quality variable collected.
         //
         // This is order dependent, that's why the check is repeated again, though we might as well
         // check early before storing the local.
-        if self.has_local(LocalKey {
-            name: &name,
-            ty: Some(&ty),
-        }) {
+        if self.has_local(LocalKey::new(&variable, type_index)) {
             return;
         }
 
@@ -232,16 +261,12 @@ impl<'a> Scope<'a> {
             })
         });
 
-        let Some(location) = location else {
-            return;
-        };
+        match location {
+            Some(location) => variable.locations.push(location),
+            None => return,
+        }
 
-        self.single_record_variables.push(Variable {
-            name,
-            ty: Some(ty),
-            kind: var.kind(),
-            locations: vec![location],
-        });
+        self.single_record_variables.push((variable, type_index));
     }
 }
 

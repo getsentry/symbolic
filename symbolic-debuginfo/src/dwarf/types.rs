@@ -1,9 +1,9 @@
-use gimli::{AttributeValue, DebuggingInformationEntry, UnitOffset, constants};
+use gimli::{AttributeValue, DebuggingInformationEntry, Operation, UnitOffset, constants};
 
 use crate::dwarf::{DwarfError, DwarfTypeRef, Slice, UnitRef};
 use crate::{
-    PointerType, PrimitiveType, PrimitiveTypeEncoding, Qualifiers, Size, StructureMember,
-    StructureType, Type, TypeDefType, ValueBits,
+    BaseClass, PointerType, PrimitiveType, PrimitiveTypeEncoding, Qualifiers, Size,
+    StructureMember, StructureType, Type, TypeDefType, ValueBits,
 };
 
 pub fn parse_type<'d>(
@@ -190,6 +190,7 @@ fn parse_structure_type<'d>(
 
     let mut name = None;
     let mut size = None;
+    let mut base_classes = Vec::new();
     let mut members = Vec::new();
 
     for attr in entry.attrs {
@@ -212,69 +213,105 @@ fn parse_structure_type<'d>(
     let mut children = root.children();
 
     while let Some(child) = children.next()? {
-        let member = child.entry();
-        if member.tag != constants::DW_TAG_member {
-            continue;
+        let entry = child.entry();
+        match entry.tag {
+            constants::DW_TAG_inheritance => base_classes.extend(parse_base_class(unit, entry)),
+            constants::DW_TAG_member => members.extend(parse_member(unit, entry)),
+            _ => {}
         }
-        if member.attr_value(constants::DW_AT_declaration) == Some(AttributeValue::Flag(true)) {
-            continue;
-        }
-
-        let mut name = None;
-        let mut ty = None;
-        let mut offset = None;
-        let mut size = None;
-
-        for &attr in &member.attrs {
-            match attr.name() {
-                constants::DW_AT_name => {
-                    name = unit.string_value(attr.value());
-                }
-                constants::DW_AT_type => {
-                    ty = unit.to_type_ref(attr).map(Into::into);
-                }
-                constants::DW_AT_data_member_location => {
-                    offset = Some(attr.udata_value().map(Size::Bytes));
-                }
-                constants::DW_AT_data_bit_offset => {
-                    offset = Some(attr.udata_value().map(Size::Bits));
-                }
-                constants::DW_AT_byte_size => {
-                    size = attr.udata_value().map(Size::Bytes);
-                }
-                constants::DW_AT_bit_size => {
-                    size = attr.udata_value().map(Size::Bits);
-                }
-                _ => {}
-            }
-        }
-
-        let offset = match offset {
-            Some(Some(offset)) => Some(offset),
-            // DWARF 5 §5.7.6 - Offset zero is implied when both offset attributes are absent.
-            None => Some(Size::Bytes(0)),
-            // `DW_AT_data_member_location` can possibly be an expression which is currently not
-            // supported, hence we do store and allow `None`. Practically in DWARF an offset is
-            // always required.
-            Some(None) => None,
-        };
-
-        // A valid member must always have a type.
-        let Some(ty) = ty else {
-            continue;
-        };
-
-        members.push(StructureMember {
-            name,
-            ty,
-            offset,
-            size,
-        });
     }
 
     Ok(Some(StructureType {
         name: name,
         size,
+        base_classes,
         members,
     }))
+}
+
+fn parse_base_class<'d>(
+    unit: UnitRef<'d, '_>,
+    entry: &DebuggingInformationEntry<Slice<'d>>,
+) -> Option<BaseClass> {
+    let ty = unit.to_type_ref(*entry.attr(constants::DW_AT_type)?)?;
+    let offset = entry
+        .attr_value(constants::DW_AT_data_member_location)
+        .and_then(|location| {
+            if let Some(offset) = location.udata_value() {
+                return Some(Size::Bytes(offset));
+            }
+
+            // Currently we only support a single static offset.
+            //
+            // This mirrors the variable location parsing, at a later stage we may support more
+            // dynamic chains of operations.
+            let mut operations = location.exprloc_value()?.operations(unit.unit.encoding());
+            let Operation::PlusConstant { value } = operations.next().ok()?? else {
+                return None;
+            };
+            if operations.next().ok()?.is_some() {
+                return None;
+            }
+            Some(Size::Bytes(value))
+        });
+
+    Some(BaseClass {
+        ty: ty.into(),
+        offset,
+    })
+}
+
+fn parse_member<'d>(
+    unit: UnitRef<'d, '_>,
+    entry: &DebuggingInformationEntry<Slice<'d>>,
+) -> Option<StructureMember<'d>> {
+    if entry.attr_value(constants::DW_AT_declaration) == Some(AttributeValue::Flag(true)) {
+        return None;
+    }
+
+    let mut name = None;
+    let mut ty = None;
+    let mut offset = None;
+    let mut size = None;
+
+    for &attr in &entry.attrs {
+        match attr.name() {
+            constants::DW_AT_name => {
+                name = unit.string_value(attr.value());
+            }
+            constants::DW_AT_type => {
+                ty = unit.to_type_ref(attr).map(Into::into);
+            }
+            constants::DW_AT_data_member_location => {
+                offset = Some(attr.udata_value().map(Size::Bytes));
+            }
+            constants::DW_AT_data_bit_offset => {
+                offset = Some(attr.udata_value().map(Size::Bits));
+            }
+            constants::DW_AT_byte_size => {
+                size = attr.udata_value().map(Size::Bytes);
+            }
+            constants::DW_AT_bit_size => {
+                size = attr.udata_value().map(Size::Bits);
+            }
+            _ => {}
+        }
+    }
+
+    let offset = match offset {
+        Some(Some(offset)) => Some(offset),
+        // DWARF 5 §5.7.6 - Offset zero is implied when both offset attributes are absent.
+        None => Some(Size::Bytes(0)),
+        // `DW_AT_data_member_location` can possibly be an expression which is currently not
+        // supported, hence we do store and allow `None`. Practically in DWARF an offset is
+        // always required.
+        Some(None) => None,
+    };
+
+    Some(StructureMember {
+        name,
+        ty: ty?,
+        offset,
+        size,
+    })
 }

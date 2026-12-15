@@ -1,7 +1,8 @@
 //! Support for Program Database, the debug companion format on Windows.
 
 use std::borrow::Cow;
-use std::collections::btree_map::BTreeMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::io::Cursor;
@@ -11,9 +12,9 @@ use elsa::sync::FrozenMap;
 use parking_lot::Mutex;
 use pdb_addr2line::ModuleProvider;
 use pdb_addr2line::pdb::{
-    AddressMap, FallibleIterator, ImageSectionHeader, InlineSiteSymbol, LineProgram, MachineType,
-    Module, ModuleInfo, PdbInternalSectionOffset, ProcedureSymbol, RawString, SeparatedCodeSymbol,
-    SymbolData, TypeIndex,
+    AddressMap, FallibleIterator, ImageSectionHeader, InlineSiteSymbol, ItemIndex, LineProgram,
+    MachineType, Module, ModuleInfo, ModuleRef, PdbInternalSectionOffset, ProcedureSymbol,
+    RawString, SeparatedCodeSymbol, SymbolData, TypeIndex,
 };
 use smallvec::SmallVec;
 use thiserror::Error;
@@ -25,12 +26,14 @@ use symbolic_common::{
 use crate::base::*;
 use crate::pdb::function_stack::{FunctionStack, ProcedureFrames};
 use crate::pdb::srcsrv::{SourceServerInfo, SourceServerMappings};
+use crate::pdb::type_resolver::TypeResolver;
 use crate::sourcebundle::SourceFileDescriptor;
 use crate::{ParseObjectOptions, Type, TypeRef};
 
 mod function_stack;
 mod register;
 mod srcsrv;
+mod type_resolver;
 mod types;
 mod variables;
 
@@ -123,7 +126,7 @@ impl From<pdb_addr2line::Error> for PdbError {
 /// A reference to a type in the PDB file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PdbTypeRef {
-    /// The type index extracted from the PDB.
+    /// The global type index.
     index: TypeIndex,
     /// Whether the qualifiers attached to a pointer type still need to be resolved.
     ///
@@ -135,6 +138,9 @@ pub struct PdbTypeRef {
 
 impl PdbTypeRef {
     fn new(index: TypeIndex) -> Self {
+        // Cross module references should've been already resolved with the `TypeResolver`.
+        debug_assert!(!index.is_cross_module());
+
         Self {
             index,
             resolve_qualifiers: true,
@@ -590,6 +596,8 @@ struct PdbDebugInfo<'d> {
     string_table: Option<&'d pdb::StringTable<'d>>,
     /// Type formatter for function name strings.
     type_formatter: pdb_addr2line::TypeFormatter<'d, 'd>,
+    /// Index of modules by their ASCII lowercase name.
+    module_name_index: OnceCell<HashMap<String, usize>>,
     /// Type information.
     types: types::Types<'d>,
     /// Source Server mappings.
@@ -631,6 +639,7 @@ impl<'d> PdbDebugInfo<'d> {
                 streams.string_table.as_ref(),
                 Default::default(),
             )?,
+            module_name_index: OnceCell::new(),
             types: types::Types::new(&streams.type_info),
         })
     }
@@ -645,6 +654,30 @@ impl<'d> PdbDebugInfo<'d> {
 
     fn modules(&self) -> &[Module<'d>] {
         self.type_formatter.modules()
+    }
+
+    fn get_module_by_ref(
+        &'d self,
+        module_ref: ModuleRef,
+    ) -> Result<Option<&'d ModuleInfo<'d>>, PdbError> {
+        let Some(string_table) = self.string_table else {
+            return Ok(None);
+        };
+        let name = module_ref.0.to_string_lossy(string_table)?;
+
+        let module_name_index = self.module_name_index.get_or_init(|| {
+            self.modules()
+                .iter()
+                .enumerate()
+                .map(|(index, module)| (module.module_name().to_ascii_lowercase(), index))
+                .collect()
+        });
+
+        let Some(&index) = module_name_index.get(&name.to_ascii_lowercase()) else {
+            return Ok(None);
+        };
+
+        self.get_module(index)
     }
 
     fn get_module(&'d self, index: usize) -> Result<Option<&'d ModuleInfo<'d>>, PdbError> {
@@ -994,7 +1027,8 @@ impl<'s> Unit<'s> {
         let mut skipped_depth = None;
 
         let mut functions = Vec::new();
-        let mut stack = FunctionStack::new(self.debug_info);
+        let type_resolver = TypeResolver::new(self.debug_info, self.module);
+        let mut stack = FunctionStack::new(self.debug_info, &type_resolver);
         let mut proc_offsets = SmallVec::<[_; 3]>::new();
         let mut last_proc = None;
 
