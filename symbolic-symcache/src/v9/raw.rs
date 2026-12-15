@@ -11,7 +11,7 @@ use symbolic_common::DebugId;
 /// The current [`Header::variable_header`] version.
 ///
 /// On a version mismatch, the sections referenced in the [`VariableHeader`] must not be parsed.
-pub const VARIABLE_HEADER_VERSION: u16 = 6;
+pub const VARIABLE_HEADER_VERSION: u16 = 7;
 
 /// This [`FunctionVariables`] is a sentinel for functions without variables.
 pub const NO_VARIABLES: FunctionVariables = FunctionVariables {
@@ -75,7 +75,7 @@ pub struct VariableHeader {
     pub num_variable_locations: u32,
     /// Number of included [`Type`]'s.
     pub num_types: u32,
-    /// Number of included [`StructureMember`]'s.
+    /// Number of included [`StructureMember`] records, including base classes.
     pub num_structure_members: u32,
 }
 
@@ -320,9 +320,15 @@ pub struct StructureType {
     /// The size in bytes, or [`u32::MAX`] if unknown.
     pub size: Size,
     /// The first member (reference to a [`StructureMember`]).
+    ///
+    /// Base classes of a structure are also serialized as a member. The order of serialization is
+    /// base classes, then members. The total amount of entries is the sum of [`Self::num_base_classes`]
+    /// + [`Self::num_members`].
     pub member_idx: u32,
-    /// The number of members in the structure.
-    pub num_members: u32,
+    /// The number of data members in the structure.
+    pub num_members: u16,
+    /// The number of base classes in the structure.
+    pub num_base_classes: u16,
 }
 
 /// A representation of a qualified type, such as `const int`.
@@ -347,13 +353,13 @@ pub struct VoidType {
     pub _reserved: [u8; 16],
 }
 
-/// A representation of a structure member.
+/// A representation of a structure member or base class.
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 #[repr(C)]
 pub struct StructureMember {
     /// The optional member name (reference to a [`String`]).
     pub name_offset: u32,
-    /// The member type (reference to a [`Type`]).
+    /// The member or base class type (reference to a [`Type`]).
     pub type_idx: u32,
     /// The offset from the beginning of the structure, packed into the low 31 bits.
     ///
