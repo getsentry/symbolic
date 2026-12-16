@@ -28,6 +28,8 @@ pub enum WasmError {
 /// companions on web and wasi.
 ///
 /// This can only parse binary wasm file and not wast files.
+///
+/// Cloning this struct is cheap.
 #[derive(Clone)]
 pub struct WasmObject<'data> {
     dwarf_sections: Arc<[(&'data str, &'data [u8])]>,
