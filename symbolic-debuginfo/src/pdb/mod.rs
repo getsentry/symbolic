@@ -1,7 +1,7 @@
 //! Support for Program Database, the debug companion format on Windows.
 
 use std::borrow::Cow;
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
@@ -602,6 +602,9 @@ struct PdbDebugInfo<'d> {
     types: types::Types<'d>,
     /// Source Server mappings.
     srcsrv: Option<SourceServerMappings<'d>>,
+    /// Source Server information by file name, as an offset in the string table, to avoid
+    /// building and normalizing the path of the file for every line record.
+    srcsrv_by_name: RefCell<HashMap<u32, Option<SourceServerInfo>>>,
 }
 
 impl<'d> PdbDebugInfo<'d> {
@@ -630,6 +633,7 @@ impl<'d> PdbDebugInfo<'d> {
             streams,
             string_table: streams.string_table.as_ref(),
             srcsrv,
+            srcsrv_by_name: RefCell::default(),
             type_formatter: pdb_addr2line::TypeFormatter::new_from_parts(
                 streams,
                 modules,
@@ -843,15 +847,18 @@ impl<'s> Unit<'s> {
             }
 
             let file_info = program.get_file_info(line_info.file_index)?;
+            let name = file_info.name.0;
             let mut file = self.debug_info.file_info(file_info)?;
 
             // Fill in source server information if available
             if let Some(mappings) = self.debug_info.srcsrv.as_ref() {
-                let original_path = file.path_str();
-                let info = mappings.get_info(&original_path);
+                let mut by_name = self.debug_info.srcsrv_by_name.borrow_mut();
+                let info = by_name
+                    .entry(name)
+                    .or_insert_with(|| mappings.get_info(&file.path_str()));
                 if let Some(SourceServerInfo { path, revision }) = info {
                     file.set_srcsrv_path(path.as_bytes());
-                    file.set_srcsrv_revision(revision);
+                    file.set_srcsrv_revision(revision.clone());
                 }
             }
 
