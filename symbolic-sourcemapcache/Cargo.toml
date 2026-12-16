@@ -21,6 +21,7 @@ watto = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
+proptest = { workspace = true }
 sourcemap = { workspace = true }
 symbolic-testutils = { path = "../symbolic-testutils" }
 
