@@ -1,5 +1,5 @@
 use symbolic_common::AsSelf;
-use watto::{align_to, Pod, StringTable};
+use watto::{align_to, OffsetSet, Pod, StringTable};
 
 use crate::{ScopeLookupResult, SourcePosition};
 
@@ -60,7 +60,7 @@ impl<'data> SourceLocation<'data> {
 
     /// The source of the file this location belongs to.
     pub fn file_source(&self) -> Option<&'data str> {
-        self.file.and_then(|file| file.source)
+        self.file.and_then(|file| file.source())
     }
 }
 
@@ -156,7 +156,8 @@ impl<'data> SourceMapCache<'data> {
 
     fn resolve_file(&self, raw_file: &raw::File) -> Option<File<'data>> {
         let name = self.get_string(raw_file.name_offset);
-        let source = self.get_string(raw_file.source_offset);
+        // `StringTable::read` checks the whole source as UTF-8, which is too slow for every lookup.
+        let source = OffsetSet::read(self.string_bytes, raw_file.source_offset as usize).ok();
         let line_offsets = self
             .line_offsets
             .get(raw_file.line_offsets_start as usize..raw_file.line_offsets_end as usize)?;
@@ -264,7 +265,7 @@ pub enum Error {
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct File<'data> {
     name: Option<&'data str>,
-    source: Option<&'data str>,
+    source: Option<&'data [u8]>,
     line_offsets: &'data [raw::LineOffset],
 }
 
@@ -276,7 +277,7 @@ impl<'data> File<'data> {
 
     /// Returns the source of this file.
     pub fn source(&self) -> Option<&'data str> {
-        self.source
+        std::str::from_utf8(self.source?).ok()
     }
 
     /// Returns the requested source line if possible.
@@ -287,7 +288,7 @@ impl<'data> File<'data> {
         let to = next_line_no
             .and_then(|next_line_no| self.line_offsets.get(next_line_no))
             .map_or(source.len(), |lo| lo.0 as usize);
-        source.get(from..to)
+        std::str::from_utf8(source.get(from..to)?).ok()
     }
 }
 
@@ -327,7 +328,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -343,7 +344,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -360,7 +361,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -378,7 +379,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
