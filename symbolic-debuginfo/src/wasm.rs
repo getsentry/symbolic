@@ -102,7 +102,7 @@ impl<'data> WasmObject<'data> {
     /// Returns an iterator over symbols in the public symbol table.
     pub fn symbols(&self) -> WasmSymbolIterator<'data, '_> {
         WasmSymbolIterator {
-            funcs: self.funcs.into_iter(),
+            funcs: self.funcs.iter(),
             _marker: std::marker::PhantomData,
         }
     }
