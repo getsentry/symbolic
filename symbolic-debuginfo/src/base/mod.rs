@@ -560,6 +560,16 @@ impl<'data> FileInfo<'data> {
         }
     }
 
+    /// The file name as raw bytes.
+    pub fn name_bytes(&self) -> &[u8] {
+        &self.name
+    }
+
+    /// Path to the file relative to the compilation directory, as raw bytes.
+    pub fn dir_bytes(&self) -> &[u8] {
+        &self.dir
+    }
+
     /// The file name as UTF-8 string.
     pub fn name_str(&self) -> Cow<'data, str> {
         from_utf8_cow_lossy(&self.name)
