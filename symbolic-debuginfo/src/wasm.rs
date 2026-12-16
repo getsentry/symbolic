@@ -1,6 +1,7 @@
 //! Support for WASM Objects (WebAssembly).
 use std::borrow::Cow;
 use std::fmt;
+use std::sync::Arc;
 
 use thiserror::Error;
 
@@ -27,9 +28,12 @@ pub enum WasmError {
 /// companions on web and wasi.
 ///
 /// This can only parse binary wasm file and not wast files.
+///
+/// Cloning this struct is cheap.
+#[derive(Clone)]
 pub struct WasmObject<'data> {
-    dwarf_sections: Vec<(&'data str, &'data [u8])>,
-    funcs: Vec<Symbol<'data>>,
+    dwarf_sections: Arc<[(&'data str, &'data [u8])]>,
+    funcs: Arc<[Symbol<'data>]>,
     build_id: Option<&'data [u8]>,
     data: &'data [u8],
     code_offset: u64,
@@ -98,7 +102,7 @@ impl<'data> WasmObject<'data> {
     /// Returns an iterator over symbols in the public symbol table.
     pub fn symbols(&self) -> WasmSymbolIterator<'data, '_> {
         WasmSymbolIterator {
-            funcs: self.funcs.clone().into_iter(),
+            funcs: self.funcs.iter(),
             _marker: std::marker::PhantomData,
         }
     }
@@ -270,7 +274,7 @@ impl<'data> Dwarf<'data> for WasmObject<'data> {
 ///
 /// Returned by [`WasmObject::symbols`].
 pub struct WasmSymbolIterator<'data, 'object> {
-    funcs: std::vec::IntoIter<Symbol<'data>>,
+    funcs: std::slice::Iter<'object, Symbol<'data>>,
     _marker: std::marker::PhantomData<&'object u8>,
 }
 
@@ -278,7 +282,7 @@ impl<'data> Iterator for WasmSymbolIterator<'data, '_> {
     type Item = Symbol<'data>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.funcs.next()
+        self.funcs.next().cloned()
     }
 }
 

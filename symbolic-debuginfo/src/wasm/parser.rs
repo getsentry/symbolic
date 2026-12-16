@@ -1,5 +1,7 @@
 //! Contains utilities for parsing a WASM module to retrieve the information needed by [`super::WasmObject`]
 
+use std::sync::Arc;
+
 use super::WasmError;
 use crate::{
     Parse, ParseObjectOptions,
@@ -239,8 +241,8 @@ impl<'d> Parse<'d> for WasmObject<'d> {
         }
 
         Ok(Self {
-            dwarf_sections,
-            funcs,
+            dwarf_sections: Arc::from(dwarf_sections),
+            funcs: Arc::from(funcs),
             build_id,
             data,
             code_offset,
