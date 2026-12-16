@@ -12,8 +12,8 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-symbolic-common = { version = "14.0.0-alpha.7", path = "../symbolic-common" }
-symbolic-debuginfo = { version = "14.0.0-alpha.7", path = "../symbolic-debuginfo" }
+symbolic-common = { version = "14.0.0-alpha.8", path = "../symbolic-common" }
+symbolic-debuginfo = { version = "14.0.0-alpha.8", path = "../symbolic-debuginfo" }
 thiserror = { workspace = true }
 
 [dev-dependencies]
