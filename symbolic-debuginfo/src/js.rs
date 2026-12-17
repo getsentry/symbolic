@@ -6,6 +6,12 @@
 
 use debugid::DebugId;
 use memchr::memmem::FinderRev;
+use nom::IResult;
+use nom::branch::alt;
+use nom::bytes::complete::{tag, take, take_till, take_until, take_while, take_while1};
+use nom::character::complete::{char, one_of, satisfy};
+use nom::combinator::{opt, recognize, rest};
+use nom::sequence::{pair, terminated};
 use serde::Deserialize;
 
 /// Parses a sourceMappingURL comment in a file to discover a sourcemap reference.
@@ -91,148 +97,120 @@ impl<'a> MagicCommentFinder<'a> {
     ///
     /// Returns the value of the magic comment.
     pub fn find<'h>(&self, haystack: &'h str) -> Option<&'h str> {
-        let haystack = haystack.as_bytes();
-        let last_candidate_start = self.finder.rfind_iter(haystack).find_map(|pos| {
+        let haystack_bytes = haystack.as_bytes();
+        let last_candidate_start = self.finder.rfind_iter(haystack_bytes).find_map(|pos| {
             let start = pos.checked_sub(4)?;
-            let prefix = haystack.get(start..pos)?;
+            let prefix = haystack_bytes.get(start..pos)?;
             let is_match = (prefix == b"//# ") || (self.allow_at && prefix == b"//@ ");
             is_match.then_some(start)
         })?;
 
-        let value_start = self.find_last_in_comments(haystack, last_candidate_start)?;
-        let value = haystack.get(value_start..)?;
+        let value = self.find_last_in_comments(haystack, last_candidate_start)?;
 
         value
             // Trim whitespaces after the `=`.
             .trim_ascii_start()
             // Split until next whitespace, this will always yield at least one item.
-            .split(u8::is_ascii_whitespace)
+            .split(|c: char| c.is_ascii_whitespace())
             .next()
-            // Utf-8 conversion should never fail, the input was a valid string,
-            // we only trimmed characters in the ascii range.
-            .and_then(|s| std::str::from_utf8(s).ok())
     }
 
-    /// Scans JavaScript source forward up to `limit` (inclusive) to find the last
-    /// magic comment that appears as an actual single-line comment rather than inside
-    /// a string literal, template literal, regex literal, or block comment.
-    fn find_last_in_comments(&self, bytes: &[u8], limit: usize) -> Option<usize> {
-        let needle = self.finder.needle();
+    /// Scans JavaScript source forward up to `limit` (inclusive) using `nom`
+    /// combinators to find the last magic comment that appears as an actual
+    /// single-line comment rather than inside a string literal, template literal,
+    /// regex literal, or block comment.
+    fn find_last_in_comments<'h>(&self, haystack: &'h str, limit: usize) -> Option<&'h str> {
+        let needle = std::str::from_utf8(self.finder.needle()).ok()?;
         let mut last_match = None;
-        let mut i = 0;
+        let mut input = haystack;
         let mut regex_allowed = true;
         let mut template_brace_depths: Vec<usize> = Vec::new();
 
-        while i <= limit && i < bytes.len() {
-            match bytes[i] {
-                b' ' | b'\t' | b'\n' | b'\r' | 0x0B | 0x0C => {
-                    i += 1;
+        while !input.is_empty() && haystack.len() - input.len() <= limit {
+            if let Ok((next, _)) = parse_whitespace(input) {
+                input = next;
+            } else if let Ok((next, body)) = parse_line_comment(input) {
+                let after_prefix = body
+                    .strip_prefix("# ")
+                    .or_else(|| self.allow_at.then(|| body.strip_prefix("@ ")).flatten());
+                if let Some(value) = after_prefix.and_then(|rest| rest.strip_prefix(needle)) {
+                    last_match = Some(value);
                 }
-                b'/' => {
-                    if bytes.get(i + 1) == Some(&b'/') {
-                        // Single-line comment: check if it is a magic comment.
-                        if let Some(rest) = bytes.get(i..i + 4) {
-                            let is_magic_prefix =
-                                rest == b"//# " || (self.allow_at && rest == b"//@ ");
-                            if is_magic_prefix
-                                && bytes
-                                    .get(i + 4..)
-                                    .is_some_and(|after| after.starts_with(needle))
-                            {
-                                last_match = Some(i + 4 + needle.len());
-                            }
+                input = next;
+            } else if let Ok((next, _)) = parse_block_comment(input) {
+                input = next;
+            } else if let Ok((next, _)) = parse_quoted_string(input) {
+                input = next;
+                regex_allowed = false;
+            } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('`')(input) {
+                let Ok((next, opened_expr)) = parse_template_chunk(next) else {
+                    break;
+                };
+                if opened_expr {
+                    template_brace_depths.push(0);
+                }
+                input = next;
+                regex_allowed = opened_expr;
+            } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('{')(input) {
+                if let Some(depth) = template_brace_depths.last_mut() {
+                    *depth += 1;
+                }
+                input = next;
+                regex_allowed = true;
+            } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('}')(input) {
+                input = next;
+                if let Some(depth) = template_brace_depths.last_mut() {
+                    if *depth == 0 {
+                        template_brace_depths.pop();
+                        let Ok((next, opened_expr)) = parse_template_chunk(input) else {
+                            break;
+                        };
+                        if opened_expr {
+                            template_brace_depths.push(0);
                         }
-                        i = skip_line_comment(bytes, i + 2);
-                    } else if bytes.get(i + 1) == Some(&b'*') {
-                        i = skip_block_comment(bytes, i + 2);
-                    } else if regex_allowed {
-                        i = skip_regex_literal(bytes, i + 1);
-                        regex_allowed = false;
-                    } else {
-                        i += 1;
-                        regex_allowed = true;
+                        input = next;
+                        regex_allowed = opened_expr;
+                        continue;
                     }
+                    *depth -= 1;
                 }
-                b'\'' | b'"' => {
-                    i = skip_quoted_string(bytes, i);
-                    regex_allowed = false;
-                }
-                b'`' => {
-                    i = skip_template_literal(bytes, i + 1, &mut template_brace_depths);
-                    // If we stopped at `${`, an expression follows where a regex is allowed.
-                    // If we stopped at closing `` ` ``, a regex is not allowed.
-                    regex_allowed = bytes.get(i.wrapping_sub(1)) == Some(&b'{')
-                        && bytes.get(i.wrapping_sub(2)) == Some(&b'$');
-                }
-                b'{' => {
-                    if let Some(depth) = template_brace_depths.last_mut() {
-                        *depth += 1;
-                    }
-                    i += 1;
-                    regex_allowed = true;
-                }
-                b'}' => {
-                    i += 1;
-                    if let Some(depth) = template_brace_depths.last_mut() {
-                        if *depth == 0 {
-                            template_brace_depths.pop();
-                            i = skip_template_literal(bytes, i, &mut template_brace_depths);
-                            regex_allowed = bytes.get(i.wrapping_sub(1)) == Some(&b'{')
-                                && bytes.get(i.wrapping_sub(2)) == Some(&b'$');
-                            continue;
-                        }
-                        *depth -= 1;
-                    }
-                    regex_allowed = true;
-                }
-                b')' | b']' => {
-                    i += 1;
-                    regex_allowed = false;
-                }
-                b'a'..=b'z' | b'A'..=b'Z' | b'_' | b'$' | 0x80..=0xFF => {
-                    let start = i;
-                    i += 1;
-                    while i < bytes.len()
-                        && (bytes[i].is_ascii_alphanumeric()
-                            || bytes[i] == b'_'
-                            || bytes[i] == b'$'
-                            || bytes[i] >= 0x80)
-                    {
-                        i += 1;
-                    }
-                    regex_allowed = matches!(
-                        &bytes[start..i],
-                        b"return"
-                            | b"throw"
-                            | b"case"
-                            | b"in"
-                            | b"instanceof"
-                            | b"typeof"
-                            | b"void"
-                            | b"delete"
-                            | b"new"
-                            | b"of"
-                            | b"yield"
-                            | b"await"
-                            | b"else"
-                            | b"do"
-                    );
-                }
-                b'0'..=b'9' => {
-                    i += 1;
-                    while i < bytes.len()
-                        && (bytes[i].is_ascii_alphanumeric()
-                            || bytes[i] == b'_'
-                            || bytes[i] == b'.')
-                    {
-                        i += 1;
-                    }
-                    regex_allowed = false;
-                }
-                _ => {
-                    i += 1;
-                    regex_allowed = true;
-                }
+                regex_allowed = true;
+            } else if regex_allowed && input.starts_with('/') {
+                let Ok((next, _)) = parse_regex_literal(input) else {
+                    break;
+                };
+                input = next;
+                regex_allowed = false;
+            } else if let Ok((next, _)) = one_of::<_, _, nom::error::Error<&str>>(")]")(input) {
+                input = next;
+                regex_allowed = false;
+            } else if let Ok((next, ident)) = parse_identifier(input) {
+                input = next;
+                regex_allowed = matches!(
+                    ident,
+                    "return"
+                        | "throw"
+                        | "case"
+                        | "in"
+                        | "instanceof"
+                        | "typeof"
+                        | "void"
+                        | "delete"
+                        | "new"
+                        | "of"
+                        | "yield"
+                        | "await"
+                        | "else"
+                        | "do"
+                );
+            } else if let Ok((next, _)) = parse_number(input) {
+                input = next;
+                regex_allowed = false;
+            } else if let Ok((next, _)) = take::<_, _, nom::error::Error<&str>>(1usize)(input) {
+                input = next;
+                regex_allowed = true;
+            } else {
+                break;
             }
         }
 
@@ -240,87 +218,99 @@ impl<'a> MagicCommentFinder<'a> {
     }
 }
 
-fn skip_line_comment(bytes: &[u8], mut i: usize) -> usize {
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\n' | b'\r' => return i + 1,
-            // UTF-8 encoding of U+2028 (Line Separator) and U+2029 (Paragraph Separator)
-            0xE2 if matches!(bytes.get(i + 1..i + 3), Some([0x80, 0xA8 | 0xA9])) => return i + 3,
-            _ => i += 1,
-        }
-    }
-    i
+fn parse_whitespace(input: &str) -> IResult<&str, &str> {
+    take_while1(|c: char| matches!(c, ' ' | '\t' | '\n' | '\r' | '\x0B' | '\x0C'))(input)
 }
 
-fn skip_block_comment(bytes: &[u8], mut i: usize) -> usize {
-    while i + 1 < bytes.len() {
-        if bytes[i] == b'*' && bytes[i + 1] == b'/' {
-            return i + 2;
-        }
-        i += 1;
-    }
-    bytes.len()
+fn parse_line_comment(input: &str) -> IResult<&str, &str> {
+    let (input, _) = tag("//")(input)?;
+    let (input, body) = take_till(|c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}'))(input)?;
+    let (input, _) = opt(alt((tag("\r\n"), take(1usize))))(input)?;
+    Ok((input, body))
 }
 
-fn skip_quoted_string(bytes: &[u8], start: usize) -> usize {
-    let quote = bytes[start];
-    let mut i = start + 1;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => {
-                // Handle CRLF line continuation (`\\\r\n`).
-                if bytes.get(i + 1) == Some(&b'\r') && bytes.get(i + 2) == Some(&b'\n') {
-                    i += 3;
-                } else {
-                    i += 2;
-                }
-            }
-            b if b == quote => return i + 1,
-            b'\n' | b'\r' => return i + 1,
-            _ => i += 1,
-        }
-    }
-    bytes.len()
+fn parse_block_comment(input: &str) -> IResult<&str, &str> {
+    let (input, _) = tag("/*")(input)?;
+    alt((terminated(take_until("*/"), tag("*/")), rest))(input)
 }
 
-fn skip_template_literal(
-    bytes: &[u8],
-    mut i: usize,
-    template_brace_depths: &mut Vec<usize>,
-) -> usize {
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 2,
-            b'`' => return i + 1,
-            b'$' if bytes.get(i + 1) == Some(&b'{') => {
-                template_brace_depths.push(0);
-                return i + 2;
-            }
-            _ => i += 1,
+fn parse_quoted_string(input: &str) -> IResult<&str, ()> {
+    let (mut input, quote) = one_of("'\"")(input)?;
+    loop {
+        let (next, _) = take_till(|c| c == quote || c == '\\' || c == '\n' || c == '\r')(input)?;
+        input = next;
+        if let Ok((next, _)) = tag::<_, _, nom::error::Error<&str>>("\\\r\n")(input) {
+            input = next;
+        } else if let Ok((next, _)) =
+            pair(char::<_, nom::error::Error<&str>>('\\'), take(1usize))(input)
+        {
+            input = next;
+        } else {
+            let (next, _) = opt(take(1usize))(input)?;
+            return Ok((next, ()));
         }
     }
-    bytes.len()
 }
 
-fn skip_regex_literal(bytes: &[u8], mut i: usize) -> usize {
+fn parse_template_chunk(mut input: &str) -> IResult<&str, bool> {
+    loop {
+        let (next, _) = take_till(|c| matches!(c, '\\' | '`' | '$'))(input)?;
+        input = next;
+        if let Ok((next, _)) = pair(char::<_, nom::error::Error<&str>>('\\'), take(1usize))(input) {
+            input = next;
+        } else if let Ok((next, _)) = tag::<_, _, nom::error::Error<&str>>("${")(input) {
+            return Ok((next, true));
+        } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('`')(input) {
+            return Ok((next, false));
+        } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('$')(input) {
+            input = next;
+        } else {
+            let (next, _) = opt(take(1usize))(input)?;
+            return Ok((next, false));
+        }
+    }
+}
+
+fn parse_regex_literal(input: &str) -> IResult<&str, ()> {
+    let (mut input, _) = char('/')(input)?;
     let mut in_class = false;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => i += 2,
-            b'[' => {
-                in_class = true;
-                i += 1;
+    loop {
+        let (next, _) = take_till(|c| matches!(c, '\\' | '[' | ']' | '/' | '\n' | '\r'))(input)?;
+        input = next;
+        if let Ok((next, _)) = pair(char::<_, nom::error::Error<&str>>('\\'), take(1usize))(input) {
+            input = next;
+        } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('[')(input) {
+            in_class = true;
+            input = next;
+        } else if let Ok((next, _)) = char::<_, nom::error::Error<&str>>(']')(input) {
+            in_class = false;
+            input = next;
+        } else if in_class {
+            if let Ok((next, _)) = char::<_, nom::error::Error<&str>>('/')(input) {
+                input = next;
+            } else {
+                let (next, _) = opt(take(1usize))(input)?;
+                return Ok((next, ()));
             }
-            b']' => {
-                in_class = false;
-                i += 1;
-            }
-            b'/' if !in_class => return i + 1,
-            b'\n' | b'\r' => return i + 1,
-            _ => i += 1,
+        } else {
+            let (next, _) = opt(take(1usize))(input)?;
+            return Ok((next, ()));
         }
     }
-    bytes.len()
+}
+
+fn parse_identifier(input: &str) -> IResult<&str, &str> {
+    recognize(pair(
+        take_while1(|c: char| c.is_ascii_alphabetic() || c == '_' || c == '$' || !c.is_ascii()),
+        take_while(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$' || !c.is_ascii()),
+    ))(input)
+}
+
+fn parse_number(input: &str) -> IResult<&str, &str> {
+    recognize(pair(
+        satisfy(|c| c.is_ascii_digit()),
+        take_while(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '.'),
+    ))(input)
 }
 
 #[cfg(test)]

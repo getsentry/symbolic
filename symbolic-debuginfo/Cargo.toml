@@ -78,7 +78,7 @@ sourcebundle = [
     "debugid/serde",
 ]
 # JavaScript stuff
-js = ["dep:memchr"]
+js = ["dep:memchr", "nom"]
 # WASM processing
 wasm = ["dwarf", "wasmparser"]
 # WASM SourceMap processing
