@@ -118,7 +118,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Void
-      0x1ede..0x1eeb: register rsi
+      0x1ee0..0x1eeb: register rsi
     descriptor (parameter)
       type:
         > Qualified: const
@@ -208,7 +208,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                       > Pointer (8 bytes)
                         > Qualified: const
                           > Primitive: char (SignedChar, 1 byte)
-      0x1ede..0x1ef0: register rdi
+      0x1ee0..0x1ef0: register rdi
 
   > 0x1ec7: printf (0x13)
     0x1ec7: stdio2.h:104 (/usr/include/x86_64-linux-gnu/bits)
@@ -11199,18 +11199,6 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                 > TypeDef: size_t
                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
         0x22f3..0x22fa: cfa -96
-      disable_stack (local)
-        type:
-          > TypeDef: stack_t
-            > Structure: sigaltstack (24 bytes)
-              > Member: ss_sp (offset 0 bytes)
-                > Pointer (8 bytes)
-                  > Void
-              > Member: ss_flags (offset 8 bytes)
-                > Primitive: int (SignedInt, 4 bytes)
-              > Member: ss_size (offset 16 bytes)
-                > TypeDef: size_t
-                  > Primitive: long unsigned int (UnsignedInt, 8 bytes)
 
   > 0x2305: RestoreAlternateStackLocked (0x3d)
     0x2305: exception_handler.cc:160 (../deps/breakpad/src/client/linux/handler)
@@ -11233,18 +11221,6 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                 > TypeDef: size_t
                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
         0x2305..0x2342: cfa -96
-      disable_stack (local)
-        type:
-          > TypeDef: stack_t
-            > Structure: sigaltstack (24 bytes)
-              > Member: ss_sp (offset 0 bytes)
-                > Pointer (8 bytes)
-                  > Void
-              > Member: ss_flags (offset 8 bytes)
-                > Primitive: int (SignedInt, 4 bytes)
-              > Member: ss_size (offset 16 bytes)
-                > TypeDef: size_t
-                  > Primitive: long unsigned int (UnsignedInt, 8 bytes)
 
     > 0x2307: sys_sigaltstack (0x1d)
       0x2307: linux_syscall_support.h:3533 (../deps/third_party/lss)
@@ -11833,7 +11809,8 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                         > <cycle: _List_node_base>
                                 > Member: _M_data (offset 16 bytes)
                                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
-      0x24b1..0x2500: register r14
+      0x24b1..0x24e8: register r14
+      0x24ec..0x24f8: register r14
 
   > 0x2454: sys_write (0xb)
     0x2454: linux_syscall_support.h:3553 (../deps/third_party/lss)
@@ -13191,7 +13168,8 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Pointer (8 bytes)
           > Void
-      0x2a20..0x2b9b: register r12
+      0x2a20..0x2b89: register r12
+      0x2b8d..0x2b97: register r12
       0x2ba2..0x2bca: register r12
     info (parameter)
       type:
@@ -13206,7 +13184,8 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                 > Primitive: int (SignedInt, 4 bytes)
               > Member: _sifields (offset 16 bytes)
                 > Unknown
-      0x2a20..0x2b98: register rbx
+      0x2a20..0x2b89: register rbx
+      0x2b8d..0x2b97: register rbx
       0x2ba2..0x2bca: register rbx
     this (parameter)
       type:
@@ -13374,8 +13353,9 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                                         > <cycle: _List_node_base>
                                 > Member: _M_data (offset 16 bytes)
                                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
-      0x2a20..0x2b99: register rbp
-      0x2b99..0x2ba1: register rdi
+      0x2a20..0x2b89: register rbp
+      0x2b8d..0x2b97: register rbp
+      0x2b9d..0x2ba1: register rdi
       0x2ba2..0x2bca: register rbp
     uc_ptr (local)
       type:
@@ -13477,7 +13457,8 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
                     > Unknown
                   > Member: padding (offset 416 bytes)
                     > Unknown
-      0x2b35..0x2b9b: register r12
+      0x2b35..0x2b89: register r12
+      0x2b8d..0x2b97: register r12
 
   > 0x2a2c: sys_prctl (0x31)
     0x2a2c: linux_syscall_support.h:3479 (../deps/third_party/lss)
@@ -13608,8 +13589,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
       type:
         > Primitive: int (SignedInt, 4 bytes)
       0x2c74..0x2ca8: register rbx
-      0x2cab..0x2ce7: register rbx
-      0x2d88..0x2d9f: register rbx
+      0x2cab..0x2cad: register rbx
 
   > 0x2c63: _ZNKSt6vectorIPN15google_breakpad16ExceptionHandlerESaIS2_EE4sizeEv (0x3)
     0x2c63: stl_vector.h:655 (/usr/include/c++/5/bits)

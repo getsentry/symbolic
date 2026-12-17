@@ -99,6 +99,7 @@ impl<'scope, 'data> FunctionStack<'scope, 'data> {
             }
 
             let mut function = builder.function;
+            function.normalize_variables();
             if function.inline {
                 // mark the inlinee as needing to be folded into its parent
                 inlinee = Some(function);

@@ -371,8 +371,8 @@ fn test_variable_cache_size() -> Result<(), Error> {
 
     insta::assert_snapshot!(s, @r"
     no variables  : 219.95 KiB
-    with variables: 488.49 KiB
-    variables     : 268.54 KiB (54.97%)
+    with variables: 488.77 KiB
+    variables     : 268.82 KiB (55.00%)
     ");
 
     Ok(())

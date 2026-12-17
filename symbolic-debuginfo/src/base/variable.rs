@@ -381,6 +381,82 @@ impl Variable<'_> {
     }
 }
 
+#[cfg(any(feature = "dwarf", feature = "breakpad", feature = "ms"))]
+impl super::Function<'_> {
+    /// Restrict bindings once the concrete frame has its final extent. Inline
+    /// splitting can change both ends after the debug records have been read.
+    pub(crate) fn normalize_variables(&mut self) {
+        let frame = self.address..self.end_address();
+        let mut clipped = std::collections::HashMap::new();
+        self.variables.retain_mut(|var| {
+            let bounds = if let Some(block) = &mut var.scope {
+                if block.ranges.first().is_some_and(|r| r.start < frame.start)
+                    || block.ranges.last().is_some_and(|r| r.end > frame.end)
+                {
+                    // All bindings of the same block should still share its ranges.
+                    *block = clipped
+                        .entry(Arc::as_ptr(block))
+                        .or_insert_with(|| {
+                            let ranges = block
+                                .ranges
+                                .iter()
+                                .filter_map(|r| {
+                                    let range = r.start.max(frame.start)..r.end.min(frame.end);
+                                    (!range.is_empty()).then_some(range)
+                                })
+                                .collect();
+                            Arc::new(LexicalScope {
+                                depth: block.depth,
+                                ranges,
+                            })
+                        })
+                        .clone();
+                }
+                block.ranges.as_slice()
+            } else {
+                std::slice::from_ref(&frame)
+            };
+            if bounds.is_empty() || frame.is_empty() {
+                return false;
+            }
+            let VariableLocations::Ranges(locations) = &mut var.locations else {
+                return true;
+            };
+            // Preserve declarations emitted without a location by the PDB parser.
+            if locations.is_empty() {
+                return true;
+            }
+            if let [range] = bounds {
+                locations.retain_mut(|loc| loc.clip(range));
+            } else {
+                // A location may span multiple disjoint parts of a block. Keep
+                // overlapping copies of the value and never bridge a gap.
+                let mut parts = Vec::new();
+                for loc in locations.iter() {
+                    let end = loc.address.saturating_add(loc.size);
+                    let first = bounds.partition_point(|r| r.end <= loc.address);
+                    for range in bounds[first..].iter().take_while(|r| r.start < end) {
+                        let mut part = loc.clone();
+                        if part.clip(range) {
+                            parts.push(part);
+                        }
+                    }
+                }
+                *locations = parts;
+            }
+            locations.sort_by_key(|loc| loc.address);
+            if let ([range], [loc]) = (bounds, locations.as_slice())
+                && loc.address == range.start
+                && loc.size == range.end - range.start
+            {
+                var.locations = VariableLocations::Scope(loc.location.clone());
+                return true;
+            }
+            !locations.is_empty()
+        });
+    }
+}
+
 /// The variable kind.
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum VariableKind {
@@ -408,6 +484,16 @@ pub struct VariableLocationInfo {
     pub size: u64,
     /// The location of the variable at runtime.
     pub location: VariableLocation,
+}
+
+#[cfg(any(feature = "dwarf", feature = "breakpad", feature = "ms"))]
+impl VariableLocationInfo {
+    fn clip(&mut self, range: &Range<u64>) -> bool {
+        let end = self.address.saturating_add(self.size).min(range.end);
+        self.address = self.address.max(range.start);
+        self.size = end.saturating_sub(self.address);
+        self.size != 0
+    }
 }
 
 impl fmt::Debug for VariableLocationInfo {

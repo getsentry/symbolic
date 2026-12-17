@@ -1532,13 +1532,15 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
                     .take_while(|(lr, _)| lr.begin < range.end)
                     // Make sure the ranges overlap
                     .filter(|(lr, _)| range.begin < lr.end)
-                    // Trim location range to parent range, technically not necessary, but makes
-                    // everything a bit nicer to look at and deal with.
+                    // Select candidates here, but leave clipping to the
+                    // builder after inline splits and lexical bounds are final.
                     .map(|(lr, location)| {
-                        let address = lr.begin.max(range.begin);
+                        // A default location can start before the image base.
+                        // Convert only the representable part to a relative PC.
+                        let begin = lr.begin.max(self.inner.info.address_offset.max(0) as u64);
                         VariableLocationInfo {
-                            address: offset(address, self.inner.info.address_offset),
-                            size: lr.end.min(range.end) - address,
+                            address: offset(begin, self.inner.info.address_offset),
+                            size: lr.end.saturating_sub(begin),
                             location: location.clone(),
                         }
                     })

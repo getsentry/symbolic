@@ -202,10 +202,11 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
     nested (local)
       type:
         > Primitive: int (SignedInt, 4 bytes)
-      0x11ff..0x1315: register rbp
-      0x13e3..0x13f2: register rbp
+      0x11ff..0x128c: register rbp
+      0x128e..0x1315: register rbp
+      0x13e8..0x13f2: register rbp
       0x1404..0x144f: register rbp
-      0x147b..0x149e: register rbp
+      0x1480..0x149e: register rbp
 
   > 0x11b4: NtCurrentTeb (0x10)
     0x11b4: winnt.h:9094 (/mxe/usr/x86_64-w64-mingw32.static/include)
@@ -271,7 +272,8 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
         type:
           > TypeDef: size_t
             > Primitive: long long unsigned int (UnsignedInt, 8 bytes)
-        0x134e..0x1378: register rsi
+        0x134e..0x1365: register rsi
+        0x1369..0x136e: register rsi
 
   > 0x1445: _InterlockedExchangePointer (0xb)
     0x1445: intrin-impl.h:1748 (/mxe/usr/x86_64-w64-mingw32.static/include/psdk_inc)

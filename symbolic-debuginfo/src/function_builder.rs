@@ -4,7 +4,7 @@
 use std::{cmp::Reverse, collections::BinaryHeap, fmt};
 
 use crate::{
-    Variable, VariableLocations,
+    Variable,
     base::{FileInfo, Function, LineInfo},
 };
 use indexmap::IndexSet;
@@ -344,8 +344,9 @@ impl<'s> FunctionBuilderStack<'s> {
     fn pop(&mut self) {
         assert!(self.stack.len() > 1);
 
-        let fun = self.stack.pop().unwrap().1;
+        let mut fun = self.stack.pop().unwrap().1;
         if !self.discard_inlinees {
+            fun.normalize_variables();
             self.stack.last_mut().unwrap().1.inlinees.push(fun);
         }
     }
@@ -375,7 +376,9 @@ impl<'s> FunctionBuilderStack<'s> {
         while self.stack.len() > 1 {
             self.pop();
         }
-        self.stack.pop().unwrap().1
+        let mut outer = self.stack.pop().unwrap().1;
+        outer.normalize_variables();
+        outer
     }
 }
 
@@ -512,25 +515,6 @@ fn ensure_proper_nesting(
             // force them to stay within the outer function's address range here.
         }
 
-        // Clip inlinee variable to the new range.
-        inlinee.variables.retain_mut(|variable| {
-            let VariableLocations::Ranges(locations) = &mut variable.locations else {
-                return true;
-            };
-            locations.retain_mut(|location| {
-                let location_end = location.address.saturating_add(location.size);
-                let location_end = location_end.min(end_address);
-                location.address = location.address.max(start_address);
-                if location.address >= location_end {
-                    return false;
-                }
-                location.size = location_end - location.address;
-                true
-            });
-
-            !locations.is_empty()
-        });
-
         result.push(inlinee);
 
         if !discard_inlinees && result.len() > max_nested_inlinees {
@@ -549,7 +533,10 @@ fn ensure_proper_nesting(
 mod tests {
     use symbolic_common::register::{Amd64Register, Register};
 
-    use crate::{VariableDeclaration, VariableKind, VariableLocation, VariableLocationInfo};
+    use crate::{
+        VariableDeclaration, VariableKind, VariableLocation, VariableLocationInfo,
+        VariableLocations,
+    };
 
     use super::*;
 
@@ -683,18 +670,12 @@ mod tests {
                         kind: Local,
                     },
                     scope: None,
-                    locations: Ranges(
-                        [
-                            VariableLocationInfo {
-                                address: 0x10,
-                                size: 0x30,
-                                location: Register {
-                                    register: Amd64(
-                                        Rax,
-                                    ),
-                                },
-                            },
-                        ],
+                    locations: Scope(
+                        Register {
+                            register: Amd64(
+                                Rax,
+                            ),
+                        },
                     ),
                 },
             ],
@@ -826,18 +807,12 @@ mod tests {
                                 kind: Local,
                             },
                             scope: None,
-                            locations: Ranges(
-                                [
-                                    VariableLocationInfo {
-                                        address: 0x20,
-                                        size: 0x10,
-                                        location: Register {
-                                            register: Amd64(
-                                                Rax,
-                                            ),
-                                        },
-                                    },
-                                ],
+                            locations: Scope(
+                                Register {
+                                    register: Amd64(
+                                        Rax,
+                                    ),
+                                },
                             ),
                         },
                     ],
@@ -958,5 +933,66 @@ mod tests {
             &func.inlinees[1].lines,
             &[LineInfo::new(0x30, 0x10, b"child2.c", 1),]
         );
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+    use crate::{
+        LexicalScope, VariableDeclaration, VariableKind, VariableLocation, VariableLocationInfo,
+        VariableLocations,
+    };
+
+    #[test]
+    fn clip_disjoint_scope_after_inline_split() {
+        let mut builder = FunctionBuilder::new(Name::from("outer"), &[], 10, 50);
+        let mut inline = |depth, address, size, variables| {
+            builder.add_inlinee(FunctionBuilderInlinee {
+                depth,
+                address,
+                size,
+                variables,
+                name: Name::from("inline"),
+                call_file: FileInfo::default(),
+                call_line: 1,
+            })
+        };
+        inline(0, 10, 20, vec![]);
+        inline(0, 30, 30, vec![]);
+        let location = |address, size, offset| VariableLocationInfo {
+            address,
+            size,
+            location: VariableLocation::CfaOffset { offset },
+        };
+        let var = Variable {
+            declaration: VariableDeclaration {
+                name: "x".into(),
+                ty: None,
+                kind: VariableKind::Local,
+            }
+            .into(),
+            scope: Some(
+                LexicalScope {
+                    depth: 1,
+                    ranges: vec![10..24, 28..48],
+                }
+                .into(),
+            ),
+            locations: VariableLocations::Ranges(vec![location(10, 50, 8), location(22, 10, 16)]),
+        };
+        inline(1, 20, 20, vec![var]);
+        let root = builder.finish(&mut IndexSet::new());
+        let ranges = |frame: &Function<'_>| {
+            frame.variables[0]
+                .locations(frame)
+                .map(|l| l.address..l.address + l.size)
+                .collect::<Vec<_>>()
+        };
+        let left = &root.inlinees[0].inlinees[0];
+        let right = &root.inlinees[1].inlinees[0];
+        assert_eq!(ranges(left), [20..24, 22..24, 28..30, 28..30]);
+        assert_eq!(ranges(right), [30..40, 30..32]);
+        assert_eq!(left.variables_at(26).count(), 0);
     }
 }

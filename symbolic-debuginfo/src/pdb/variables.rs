@@ -129,11 +129,6 @@ impl<'scope, 'data> Scope<'scope, 'data> {
         single_vars.retain(|(var, type_index)| !self.has_local(LocalKey::new(var, *type_index)));
 
         let mut result = std::mem::take(&mut self.locals);
-        for local in &mut result {
-            if let VariableLocations::Ranges(ranges) = &mut local.locations {
-                ranges.sort_by_key(|location| location.address);
-            }
-        }
         result.extend(single_vars.into_iter().map(|(var, _)| var));
 
         if self.block_depth > 0 && !result.is_empty() {
@@ -256,12 +251,10 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             unreachable!()
         };
         let mut add_location = |range: Range<u64>| {
-            let start = range.start.max(bounds.start);
-            let end = range.end.min(bounds.end);
-            if start < end {
+            if !range.is_empty() {
                 locations.push(VariableLocationInfo {
-                    address: start,
-                    size: end - start,
+                    address: range.start,
+                    size: range.end - range.start,
                     location: location.clone(),
                 });
             }
