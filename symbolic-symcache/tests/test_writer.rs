@@ -336,7 +336,11 @@ fn test_empty_variable_sections() -> Result<(), Error> {
         ranges: 805,
         string_bytes: 7118,
         variables: 0,
+        variable_frames: 0,
+        lexical_blocks: 0,
+        variable_declarations: 0,
         variable_locations: 0,
+        location_ranges: 0,
         types: 0,
         structure_members: 0,
     }
@@ -371,8 +375,8 @@ fn test_variable_cache_size() -> Result<(), Error> {
 
     insta::assert_snapshot!(s, @r"
     no variables  : 219.95 KiB
-    with variables: 488.77 KiB
-    variables     : 268.82 KiB (55.00%)
+    with variables: 434.42 KiB
+    variables     : 214.47 KiB (49.37%)
     ");
 
     Ok(())
@@ -435,5 +439,139 @@ fn test_high_addr_symbol_does_not_truncate_into_low_ranges() -> Result<(), Error
         .next()
         .ok_or("expected a source location at 0x20")?;
     assert_eq!(source_location.function().name(), "low");
+    Ok(())
+}
+
+#[test]
+fn test_lexical_block_visibility() -> Result<(), Error> {
+    let data = serialize_fixture("linux/variables/blocks", true)?;
+    let cache = SymCache::parse(&data)?;
+    let start = cache
+        .functions()
+        .find(|f| f.name() == "test")
+        .unwrap()
+        .entry_pc() as u64;
+    let locals = |pc| {
+        cache
+            .lookup(start + pc)
+            .next()
+            .unwrap()
+            .variables()
+            .filter(|v| v.kind() == symbolic_symcache::VariableKind::Local)
+            .map(|v| {
+                let loc = v.locations().next().unwrap();
+                (v.name().unwrap(), loc.address - start, loc.size)
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(locals(0).is_empty());
+    assert_eq!(locals(0x19), [("first", 0x19, 0x13)]);
+    assert_eq!(locals(0x2c), [("second", 0x2c, 0x11)]);
+    assert!(locals(0x3d).is_empty());
+    assert!(SymCache::parse(&data[..data.len() - 1]).is_err());
+    Ok(())
+}
+
+#[test]
+fn test_sibling_inline_instances_and_location_lists() -> Result<(), Error> {
+    use symbolic_debuginfo::{
+        FileInfo, Function, LineInfo, Variable, VariableDeclaration, VariableKind,
+        VariableLocation, VariableLocationInfo, VariableLocations,
+    };
+    let binding = |name: &'static str, locations| Variable {
+        declaration: VariableDeclaration {
+            name: name.into(),
+            ty: None,
+            kind: VariableKind::Local,
+        }
+        .into(),
+        scope: None,
+        locations,
+    };
+    let whole = |offset| VariableLocations::Scope(VariableLocation::CfaOffset { offset });
+    let copy = |address, offset| VariableLocationInfo {
+        address,
+        size: 3,
+        location: VariableLocation::CfaOffset { offset },
+    };
+    let frame = |address, size, inline, variables| Function {
+        address,
+        size,
+        inline,
+        variables,
+        name: if inline { "same" } else { "outer" }.into(),
+        compilation_dir: b"",
+        lines: vec![LineInfo {
+            address,
+            size: Some(size),
+            file: FileInfo::from_filename(b"a.c"),
+            line: 1,
+        }],
+        inlinees: vec![],
+    };
+    // All three inline instances share a function index AND a caller line.
+    let block = std::sync::Arc::new(symbolic_debuginfo::LexicalScope {
+        depth: 1,
+        ranges: vec![101..104, 122..125],
+    });
+    let mut local = binding("local", whole(4));
+    local.scope = Some(block);
+    let mut outer = frame(
+        100,
+        30,
+        false,
+        vec![binding("parent", whole(0)), local.clone(), local],
+    );
+    outer.inlinees = vec![
+        frame(100, 10, true, vec![binding("x", whole(1))]),
+        frame(110, 10, true, vec![]),
+        frame(
+            120,
+            10,
+            true,
+            vec![
+                binding(
+                    "y",
+                    VariableLocations::Ranges(vec![copy(122, 1), copy(123, 2)]),
+                ),
+                binding("z", VariableLocations::Ranges(vec![copy(125, 3)])),
+            ],
+        ),
+    ];
+    let mut converter = SymCacheConverter::new();
+    converter.set_collect_variables(true);
+    converter.process_symbolic_function(&outer);
+    let mut data = Vec::new();
+    converter.serialize(&mut data)?;
+    let cache = SymCache::parse(&data)?;
+    let bindings = |pc| {
+        let mut frames = cache.lookup(pc);
+        let inline = frames.next().unwrap();
+        let parent = frames.next().unwrap();
+        let mut parent_vars = parent.variables();
+        assert_eq!(parent_vars.next().unwrap().name(), Some("parent"));
+        let parts = parent_vars
+            .map(|var| {
+                let loc = var.locations().next().unwrap();
+                (loc.address, loc.size)
+            })
+            .collect::<Vec<_>>();
+        match pc {
+            101..104 => assert_eq!(parts, [(101, 3); 2]),
+            122..125 => assert_eq!(parts, [(122, 3); 2]),
+            _ => assert!(parts.is_empty()),
+        }
+        inline
+            .variables()
+            .map(|v| (v.name().unwrap(), v.locations().count()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(bindings(101), [("x", 1)]);
+    assert_eq!(bindings(109), [("x", 1)]);
+    assert!(bindings(110).is_empty());
+    assert_eq!(bindings(120), [("y", 0), ("z", 0)]);
+    assert_eq!(bindings(123), [("y", 2), ("z", 0)]);
+    assert_eq!(bindings(125), [("y", 1), ("z", 1)]);
+    assert_eq!(bindings(129), [("y", 0), ("z", 0)]);
     Ok(())
 }

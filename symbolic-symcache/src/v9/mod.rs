@@ -17,11 +17,33 @@ pub struct SymCache<'data> {
     pub ranges: &'data [raw::Range],
     pub string_bytes: &'data [u8],
     pub variable_header: Option<&'data raw::VariableHeader>,
-    pub function_variables: &'data [raw::FunctionVariables],
-    pub variables: &'data [raw::Variable],
-    pub variable_locations: &'data [raw::VariableLocationInfo],
+    pub bindings: Bindings<'data>,
     pub types: &'data [raw::Type],
     pub structure_members: &'data [raw::StructureMember],
+}
+
+/// Borrowed tables in variable header version 8.
+#[derive(Clone, Default)]
+pub struct Bindings<'data> {
+    pub frames: &'data [raw::Frame],
+    pub blocks: &'data [raw::Block],
+    pub block_ranges: &'data [raw::BlockRange],
+    pub variables: &'data [raw::Variable],
+    pub declarations: &'data [raw::Declaration],
+    pub locations: &'data [raw::Location],
+    pub list_ends: &'data [u32],
+    pub ranges: &'data [raw::LocationRange],
+}
+
+fn section<'data, T: Pod>(
+    bytes: &mut &'data [u8],
+    count: u32,
+    error: ErrorKind,
+) -> Result<&'data [T]> {
+    let (_, aligned) = align_to(bytes, 8).ok_or(error)?;
+    let (records, rest) = T::slice_from_prefix(aligned, count as usize).ok_or(error)?;
+    *bytes = rest;
+    Ok(records)
 }
 
 impl std::fmt::Debug for SymCache<'_> {
@@ -38,7 +60,11 @@ impl std::fmt::Debug for SymCache<'_> {
 
         if let Some(vh) = self.variable_header {
             d.field("variables", &vh.num_variables)
-                .field("variable_locations", &vh.num_variable_locations)
+                .field("variable_frames", &vh.num_frames)
+                .field("lexical_blocks", &vh.num_blocks)
+                .field("variable_declarations", &vh.num_declarations)
+                .field("variable_locations", &vh.num_locations)
+                .field("location_ranges", &vh.num_location_ranges)
                 .field("types", &vh.num_types)
                 .field("structure_members", &vh.num_structure_members);
         }
@@ -90,9 +116,7 @@ impl<'data> SymCache<'data> {
         )?;
 
         let mut variable_header = None;
-        let mut function_variables = &[][..];
-        let mut variables = &[][..];
-        let mut variable_locations = &[][..];
+        let mut bindings = Bindings::default();
         let mut types = &[][..];
         let mut structure_members = &[][..];
 
@@ -102,35 +126,26 @@ impl<'data> SymCache<'data> {
                 .ok_or(ErrorKind::InvalidVariableHeader)?;
             variable_header = Some(vh);
 
-            let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::InvalidFunctionVariables)?;
-            let (fv, rest) =
-                raw::FunctionVariables::slice_from_prefix(rest, header.num_functions as usize)
-                    .ok_or(ErrorKind::InvalidFunctionVariables)?;
-            function_variables = fv;
-
-            let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::InvalidVariables)?;
-            let (vars, rest) = raw::Variable::slice_from_prefix(rest, vh.num_variables as usize)
-                .ok_or(ErrorKind::InvalidVariables)?;
-            variables = vars;
-
-            let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::InvalidVariableLocations)?;
-            let (vl, rest) = raw::VariableLocationInfo::slice_from_prefix(
-                rest,
-                vh.num_variable_locations as usize,
-            )
-            .ok_or(ErrorKind::InvalidVariableLocations)?;
-            variable_locations = vl;
-
-            let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::InvalidTypes)?;
-            let (tys, rest) = raw::Type::slice_from_prefix(rest, vh.num_types as usize)
-                .ok_or(ErrorKind::InvalidTypes)?;
-            types = tys;
-
-            let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::InvalidStructureMembers)?;
-            let (members, _) =
-                raw::StructureMember::slice_from_prefix(rest, vh.num_structure_members as usize)
-                    .ok_or(ErrorKind::InvalidStructureMembers)?;
-            structure_members = members;
+            let mut rest = rest;
+            let frames = ErrorKind::InvalidFunctionVariables;
+            let vars = ErrorKind::InvalidVariables;
+            let locs = ErrorKind::InvalidVariableLocations;
+            bindings = Bindings {
+                frames: section(&mut rest, vh.num_frames, frames)?,
+                blocks: section(&mut rest, vh.num_blocks, frames)?,
+                block_ranges: section(&mut rest, vh.num_block_ranges, frames)?,
+                variables: section(&mut rest, vh.num_variables, vars)?,
+                declarations: section(&mut rest, vh.num_declarations, vars)?,
+                locations: section(&mut rest, vh.num_locations, locs)?,
+                list_ends: section(&mut rest, vh.num_location_lists, locs)?,
+                ranges: section(&mut rest, vh.num_location_ranges, locs)?,
+            };
+            types = section(&mut rest, vh.num_types, ErrorKind::InvalidTypes)?;
+            structure_members = section(
+                &mut rest,
+                vh.num_structure_members,
+                ErrorKind::InvalidStructureMembers,
+            )?;
         }
 
         Ok(Self {
@@ -141,9 +156,7 @@ impl<'data> SymCache<'data> {
             ranges,
             string_bytes,
             variable_header,
-            function_variables,
-            variables,
-            variable_locations,
+            bindings,
             types,
             structure_members,
         })

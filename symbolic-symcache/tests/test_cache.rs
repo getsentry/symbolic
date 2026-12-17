@@ -105,8 +105,12 @@ fn test_load_header_linux() -> Result<(), Error> {
         source_locations: 8431,
         ranges: 6975,
         string_bytes: 62247,
-        variables: 4695,
-        variable_locations: 6788,
+        variables: 4600,
+        variable_frames: 2129,
+        lexical_blocks: 977,
+        variable_declarations: 775,
+        variable_locations: 302,
+        location_ranges: 4315,
         types: 841,
         structure_members: 740,
     }
@@ -138,9 +142,13 @@ fn test_load_header_macos() -> Result<(), Error> {
         functions: 639,
         source_locations: 7382,
         ranges: 5965,
-        string_bytes: 53039,
-        variables: 1578,
-        variable_locations: 2316,
+        string_bytes: 53030,
+        variables: 1572,
+        variable_frames: 901,
+        lexical_blocks: 74,
+        variable_declarations: 421,
+        variable_locations: 47,
+        location_ranges: 1503,
         types: 477,
         structure_members: 610,
     }
@@ -209,9 +217,6 @@ fn test_lookup_variables_linux() -> Result<(), Error> {
     length (parameter, unsigned int): 0xfe50..0xfe86 register rdx
     mdstring (parameter, <unknown>*): 0xfe50..0xfe86 register rcx
     result (local, bool): <unavailable>
-    out (local, <unknown>): 0xfe50..0xff4c cfa -80
-    out_idx (local, int): <unavailable>
-    out_count (local, int): <unavailable>
     ");
 
     let source_location = symcache.lookup(0xfe90).last().unwrap();
@@ -221,7 +226,7 @@ fn test_lookup_variables_linux() -> Result<(), Error> {
     length (parameter, unsigned int): 0xfe86..0xff02 register rbx
     mdstring (parameter, <unknown>*): 0xfe86..0xff02 register r13
     result (local, bool): <unavailable>
-    out (local, <unknown>): 0xfe50..0xff4c cfa -80
+    out (local, <unknown>): 0xfe6e..0xff02 cfa -80
     out_idx (local, int): 0xfe86..0xfed9 register r12
     out_count (local, int): <unavailable>
     ");
@@ -233,9 +238,9 @@ fn test_lookup_variables_linux() -> Result<(), Error> {
     length (parameter, unsigned int): 0xfe86..0xff02 register rbx
     mdstring (parameter, <unknown>*): 0xfe86..0xff02 register r13
     result (local, bool): <unavailable>
-    out (local, <unknown>): 0xfe50..0xff4c cfa -80
+    out (local, <unknown>): 0xfe6e..0xff02 cfa -80
     out_idx (local, int): 0xfe86..0xfed9 register r12
-    out_count (local, int): 0xfecb..0xfeee register r15
+    out_count (local, int): 0xfecb..0xfee5 register r15
     ");
 
     Ok(())
@@ -334,8 +339,6 @@ fn test_lookup_variables_macos() -> Result<(), Error> {
     this (parameter, <unknown>*): 0xea0..0xed2 register rdi
     str (parameter, wchar_t const*): 0xea0..0xeb6 register rsi
     mdstring (parameter, <unknown>*): 0xea0..0xeb1 register rcx
-    out (local, <unknown>): 0xea0..0xfe7 memory at rsp +16
-    out_size (local, <unknown>): <unavailable>
     ");
 
     let source_location = symcache.lookup(0xeb2).last().unwrap();
@@ -343,8 +346,6 @@ fn test_lookup_variables_macos() -> Result<(), Error> {
     this (parameter, <unknown>*): 0xea0..0xed2 register rdi
     str (parameter, wchar_t const*): 0xea0..0xeb6 register rsi
     mdstring (parameter, <unknown>*): 0xeb1..0xf41 register r12
-    out (local, <unknown>): 0xea0..0xfe7 memory at rsp +16
-    out_size (local, <unknown>): <unavailable>
     ");
 
     let source_location = symcache.lookup(0xed2).last().unwrap();
@@ -352,7 +353,7 @@ fn test_lookup_variables_macos() -> Result<(), Error> {
     this (parameter, <unknown>*): <unavailable>
     str (parameter, wchar_t const*): 0xeb6..0xf23 register rbx
     mdstring (parameter, <unknown>*): 0xeb1..0xf41 register r12
-    out (local, <unknown>): 0xea0..0xfe7 memory at rsp +16
+    out (local, <unknown>): 0xeb6..0xf8f memory at rsp +16
     out_size (local, <unknown>): <unavailable>
     ");
 

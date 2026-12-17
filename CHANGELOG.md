@@ -4,6 +4,7 @@
 
 **Breaking changes**
 
+- Bump the optional SymCache variable header to version 8. Rebuild existing caches to use scoped variable lookups. File and line lookups remain compatible with SymCache v9.
 - Split `symbolic_debuginfo::Variable` into a shared `VariableDeclaration`, a lexical scope and `VariableLocations`. Read names, types and kinds through `variable.declaration` and iterate concrete locations with `variable.locations(function)`.
 
 **Features**
@@ -13,6 +14,7 @@
 
 **Performance**
 
+- SymCache shares variable declarations and locations, and indexes variables by concrete inline instance and lexical range. This reduces cache size and excludes variables from sibling calls and inactive blocks.
 - Look up the Source Server information of PDB line records once per file instead of once per line, which avoids building and normalizing the path of the file for every line. This makes iterating the functions of PDBs with a Source Server stream up to 28% faster. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
 
 **Internal**

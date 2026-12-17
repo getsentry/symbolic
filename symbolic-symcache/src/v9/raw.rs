@@ -11,13 +11,7 @@ use symbolic_common::DebugId;
 /// The current [`Header::variable_header`] version.
 ///
 /// On a version mismatch, the sections referenced in the [`VariableHeader`] must not be parsed.
-pub const VARIABLE_HEADER_VERSION: u16 = 7;
-
-/// This [`FunctionVariables`] is a sentinel for functions without variables.
-pub const NO_VARIABLES: FunctionVariables = FunctionVariables {
-    variable_idx: u32::MAX,
-    num_variables: 0,
-};
+pub const VARIABLE_HEADER_VERSION: u16 = 8;
 
 /// This [`SourceLocation`] is a sentinel value that says that no source location is present here.
 /// This is used to push an "end" range that does not resolve to a valid source location.
@@ -69,10 +63,14 @@ pub struct Header {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[repr(C)]
 pub struct VariableHeader {
-    /// Number of included [`Variable`]'s.
+    pub num_frames: u32,
+    pub num_blocks: u32,
+    pub num_block_ranges: u32,
     pub num_variables: u32,
-    /// Number of included [`VariableLocationInfo`]'s.
-    pub num_variable_locations: u32,
+    pub num_declarations: u32,
+    pub num_locations: u32,
+    pub num_location_lists: u32,
+    pub num_location_ranges: u32,
     /// Number of included [`Type`]'s.
     pub num_types: u32,
     /// Number of included [`StructureMember`] records, including base classes.
@@ -94,19 +92,6 @@ pub struct Function {
     pub entry_pc: u32,
     /// The language of the function.
     pub lang: u32,
-}
-
-/// Function variable metadata stored in a separate section.
-///
-/// An index into [`Function`]'s can also be used to lookup function variable information from this
-/// section.
-#[derive(Debug, Clone, Hash, PartialEq, Eq)]
-#[repr(C)]
-pub struct FunctionVariables {
-    /// The variable index of the first variable.
-    pub variable_idx: u32,
-    /// The amount of variables associated with the function.
-    pub num_variables: u32,
 }
 
 /// Serialized File in the SymCache (V9 format with revision support).
@@ -162,100 +147,85 @@ pub struct SourceLocation {
 #[repr(C)]
 pub struct Range(pub u32);
 
-/// A representation of a variable.
-#[derive(Clone, Debug, Hash, PartialEq, Eq)]
+/// A concrete function instance with bindings. Sorted by (function, caller, start).
+/// The caller is a call-site SourceLocation index, or MAX for a physical frame.
+/// Repeated instances at the same call site are distinguished by PC.
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Frame {
+    pub function_idx: u32,
+    pub inlined_into_idx: u32,
+    pub start: u32,
+    pub end: u32,
+    pub first_variable: u32,
+    pub end_variable: u32,
+}
+
+/// A run of bindings whose visibility is narrower than their frame.
+/// Block ranges are stored consecutively. The preceding end (or zero)
+/// gives the start. Nested blocks already include their parents' constraints.
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct Block {
+    pub first_variable: u32,
+    pub end_variable: u32,
+    pub end_range: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct BlockRange {
+    pub start: u32,
+    pub end: u32,
+}
+
+/// One binding. The high bit of declaration distinguishes locals from parameters.
+/// The high bit of location selects an explicit location list instead of a
+/// descriptor valid across the whole active block or frame.
+#[derive(Debug, Clone, Copy)]
 #[repr(C)]
 pub struct Variable {
-    /// The variable name (reference to a [`String`]).
+    pub declaration: u32,
+    pub location: u32,
+}
+
+impl Variable {
+    pub const LOCAL: u32 = 1 << 31;
+    pub const LIST: u32 = 1 << 31;
+}
+
+/// Static metadata shared across inline copies and unrelated identical bindings.
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
+#[repr(C)]
+pub struct Declaration {
     pub name_offset: u32,
-    /// The type (reference to a [`Type`]).
-    ///
-    /// [`Type::UNKNOWN`] indicates that the variable's type is unknown.
     pub type_idx: u32,
-    /// The first location associated with the variable (reference to a [`VariableLocationInfo`]).
-    pub location_idx: u32,
-    /// The amount of locations.
-    pub num_locations: u32,
-    /// The inlined depth of the owning function.
-    ///
-    /// If `0` the variable belongs to the outermost function. This is essentially a way to track
-    /// scopes, limited to function scopes. Each level of depth is a newly nested scope.
-    ///
-    /// To recover which variables belong to a [`SourceLocation`], the depth of the source location
-    /// must first be computed by following [`SourceLocation::inlined_into_idx`], each step increases
-    /// the depth by one.
-    /// Knowing the depth and the outermost function, the list of variables can then be filtered down
-    /// to only variables at this depth.
-    pub depth: u8,
-    /// The variable kind.
-    ///
-    /// The variable kind is required and must not be [`u8::MAX`].
+}
+
+/// Interned expression, independent of its live ranges.
+#[derive(Debug, Clone, Copy, Hash, PartialEq, Eq)]
+#[repr(C)]
+pub struct Location {
+    pub offset: i32,
+    pub register: u16,
     pub kind: u8,
-    pub _reserved: [u8; 2],
+    pub _reserved: u8,
 }
 
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+impl Location {
+    pub const REGISTER: u8 = 0;
+    pub const CFA_OFFSET: u8 = 1;
+    pub const REGISTER_OFFSET: u8 = 2;
+}
+
+/// Half-open ranges may overlap. Lists are sorted by start and indexed by
+/// cumulative end offsets in a separate u32 slice.
+#[derive(Debug, Clone, Copy)]
 #[repr(C)]
-pub struct RegisterLocation {
-    pub id: u16,
-    pub _reserved: [u8; 6],
-}
-
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-#[repr(C)]
-pub struct CfaOffsetLocation {
-    pub offset: i32,
-    pub _reserved: [u8; 4],
-}
-
-#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
-#[repr(C)]
-pub struct RegisterOffsetLocation {
-    pub offset: i32,
-    pub id: u16,
-    pub _reserved: [u8; 2],
-}
-
-pub mod location {
-    use super::*;
-
-    crate::utils::tagged_union! {
-        register: RegisterLocation,
-        cfa_offset: CfaOffsetLocation,
-        register_offset: RegisterOffsetLocation,
-    }
-}
-
-/// A representation of a variable location.
-#[derive(Clone)]
-#[repr(C)]
-pub struct VariableLocationInfo {
-    /// First instruction address (pc) where this location is valid.
+pub struct LocationRange {
     pub start: u32,
-    /// Size of the location, indicating the first instruction address where this location is no longer valid.
-    pub size: u32,
-    /// The location data.
-    pub location: location::Impl,
-    /// The location kind.
-    pub kind: u8,
-    pub _reserved: [u8; 3],
-}
-
-impl VariableLocationInfo {
-    pub fn location(&self) -> Option<location::Enum> {
-        self.location.into_enum(self.kind)
-    }
-}
-
-impl fmt::Debug for VariableLocationInfo {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("VariableLocationInfo")
-            .field("start", &self.start)
-            .field("size", &self.size)
-            .field("location", &self.location.tagged(self.kind))
-            .field("_reserved", &self._reserved)
-            .finish()
-    }
+    pub end: u32,
+    pub location_idx: u32,
 }
 
 /// A representation of a primitive type.
@@ -455,15 +425,16 @@ pub struct Size(pub u32);
 unsafe impl Pod for Header {}
 unsafe impl Pod for VariableHeader {}
 unsafe impl Pod for Function {}
-unsafe impl Pod for FunctionVariables {}
+unsafe impl Pod for Frame {}
+unsafe impl Pod for Block {}
+unsafe impl Pod for BlockRange {}
 unsafe impl Pod for File {}
 unsafe impl Pod for SourceLocation {}
 unsafe impl Pod for Range {}
 unsafe impl Pod for Variable {}
-unsafe impl Pod for RegisterLocation {}
-unsafe impl Pod for CfaOffsetLocation {}
-unsafe impl Pod for RegisterOffsetLocation {}
-unsafe impl Pod for VariableLocationInfo {}
+unsafe impl Pod for Declaration {}
+unsafe impl Pod for Location {}
+unsafe impl Pod for LocationRange {}
 unsafe impl Pod for Type {}
 unsafe impl Pod for PrimitiveType {}
 unsafe impl Pod for PointerType {}
@@ -499,17 +470,14 @@ mod tests {
         assert_eq!(mem::size_of::<Range>(), 4);
         assert_eq!(mem::align_of::<Range>(), 4);
 
-        assert_eq!(mem::size_of::<FunctionVariables>(), 8);
-        assert_eq!(mem::align_of::<FunctionVariables>(), 4);
-
-        assert_eq!(mem::size_of::<VariableHeader>(), 16);
-        assert_eq!(mem::align_of::<VariableHeader>(), 4);
-
-        assert_eq!(mem::size_of::<Variable>(), 20);
-        assert_eq!(mem::align_of::<Variable>(), 4);
-
-        assert_eq!(mem::size_of::<VariableLocationInfo>(), 20);
-        assert_eq!(mem::align_of::<VariableLocationInfo>(), 4);
+        assert_eq!(mem::size_of::<VariableHeader>(), 40);
+        assert_eq!(mem::size_of::<Frame>(), 24);
+        assert_eq!(mem::size_of::<Block>(), 12);
+        assert_eq!(mem::size_of::<BlockRange>(), 8);
+        assert_eq!(mem::size_of::<Variable>(), 8);
+        assert_eq!(mem::size_of::<Declaration>(), 8);
+        assert_eq!(mem::size_of::<Location>(), 8);
+        assert_eq!(mem::size_of::<LocationRange>(), 12);
 
         assert_eq!(mem::size_of::<Type>(), 20);
         assert_eq!(mem::align_of::<Type>(), 4);

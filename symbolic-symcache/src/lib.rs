@@ -14,11 +14,16 @@
 //! 4. Address Ranges
 //! 5. String Data
 //! 6. Variable Header
-//! 7. Function Variables
-//! 8. Variables
-//! 9. Variable Locations
+//! 7. Frame index, lexical blocks and block ranges
+//! 8. Variable bindings and shared declarations
+//! 9. Location descriptors, location list ends and live ranges
 //! 10. Types
 //! 11. Structure Members
+//!
+//! The optional variable sections have their own version. A frame is indexed by
+//! function, caller and PC. Its bindings inherit the frame bounds unless a lexical
+//! block supplies narrower ranges. A binding either has a single location for
+//! that whole scope or an explicit list of PC-dependent locations.
 //!
 //! The format uses `u32`s to represent line numbers, addresses, references, and string offsets.
 //! Line numbers use `0` to represent an unknown or invalid value. Addresses, references, and string

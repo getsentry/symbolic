@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use indexmap::IndexSet;
 use symbolic_common::{Arch, DebugId};
-use symbolic_debuginfo::{self as di, DebugSession, FileFormat, Function, ObjectLike, Symbol};
+use symbolic_debuginfo::{DebugSession, FileFormat, Function, ObjectLike, Symbol};
 use watto::{Pod, StringTable, Writer};
 
 use crate::v9;
@@ -15,6 +15,7 @@ use crate::{Error, ErrorKind};
 use crate::{raw, transform};
 
 mod types;
+mod variables;
 
 use self::types::{NoopTypeSerializer, SessionTypeSerializer, TypeSerializer};
 
@@ -58,15 +59,8 @@ pub struct SymCacheConverter<'a> {
     /// by the start address of the next range.
     ranges: BTreeMap<u32, v9::raw::SourceLocation>,
 
-    /// The set of variables tied to a function.
-    ///
-    /// This is keyed with the function id and contains a list of variables associated with that function,
-    /// importantly the variables from inlined functions are attributed to their base function.
-    function_variables: BTreeMap<u32, Vec<v9::raw::Variable>>,
-    /// A list of all variable locations.
-    ///
-    /// Variable locations are stored in continous chunks per variable.
-    variable_locations: Vec<v9::raw::VariableLocationInfo>,
+    /// Optional variable tables indexed by concrete frame.
+    bindings: variables::Bindings,
     /// All types referenced from variables.
     types: types::TypeWriter,
 
@@ -79,8 +73,6 @@ pub struct SymCacheConverter<'a> {
 
 struct InProgressFunction<'a> {
     function: &'a Function<'a>,
-    base_index: u32,
-    depth: u32,
     call_locations: Rc<[(u32, u32)]>,
 }
 
@@ -153,8 +145,6 @@ impl<'a> SymCacheConverter<'a> {
 
             let function = InProgressFunction {
                 function: &function,
-                base_index: 0,
-                depth: 0,
                 call_locations: Rc::new([(0x0, u32::MAX)]),
             };
             let function_stack = vec![function];
@@ -175,8 +165,6 @@ impl<'a> SymCacheConverter<'a> {
     pub fn process_symbolic_function(&mut self, function: &Function<'_>) {
         let function = InProgressFunction {
             function,
-            base_index: 0,
-            depth: 0,
             call_locations: Rc::new([(0x0, u32::MAX)]),
         };
         self.process_symbolic_functions(&mut NoopTypeSerializer, vec![function]);
@@ -188,11 +176,10 @@ impl<'a> SymCacheConverter<'a> {
         ts: &mut dyn TypeSerializer,
         mut function_stack: Vec<InProgressFunction<'_>>,
     ) {
+        let mut callers = Vec::new();
         while let Some(in_progress_function) = function_stack.pop() {
             let InProgressFunction {
                 function,
-                base_index: base_idx,
-                depth: fn_depth,
                 call_locations,
             } = in_progress_function;
 
@@ -237,15 +224,8 @@ impl<'a> SymCacheConverter<'a> {
                 fun_idx as u32
             };
 
-            let base_idx = match fn_depth {
-                // If the depth is zero, the current function is a 'base' function,
-                // it has not been inlined into another function.
-                0 => function_idx,
-                // If the depth is non-zero, it means were are N levels deep in resolving
-                // inlinees. So keep the existing base.
-                _ => base_idx,
-            };
-            self.process_symbolic_variables(ts, function, base_idx, fn_depth);
+            let collect = self.collect_variables && !function.variables.is_empty();
+            callers.clear();
 
             // We can divide the instructions in a function into two buckets:
             //  (1) Instructions which are part of an inlined function call, and
@@ -303,6 +283,9 @@ impl<'a> SymCacheConverter<'a> {
                     next_call_location = call_location_iter.next();
                 }
                 let inlined_into_idx = current_call_location.1;
+                if collect && callers.last() != Some(&inlined_into_idx) {
+                    callers.push(inlined_into_idx);
+                }
 
                 let mut location = transform::SourceLocation {
                     file: transform::File {
@@ -460,6 +443,23 @@ impl<'a> SymCacheConverter<'a> {
                 });
             }
 
+            if collect {
+                // A physical function without lines still has its entry PC.
+                if !function.inline && callers.is_empty() {
+                    callers.push(u32::MAX);
+                }
+                callers.sort_unstable();
+                callers.dedup();
+                self.bindings.add_frame(
+                    function,
+                    function_idx,
+                    &callers,
+                    ts,
+                    &mut self.types,
+                    &mut self.string_table,
+                );
+            }
+
             // We've processed all address ranges which are *not* covered by inlinees.
             // Now it's time to recurse.
             // Process our inlinees.
@@ -468,8 +468,6 @@ impl<'a> SymCacheConverter<'a> {
                 for inlinee in function.inlinees.iter().rev() {
                     let function = InProgressFunction {
                         function: inlinee,
-                        base_index: base_idx,
-                        depth: fn_depth + 1,
                         call_locations: callee_call_locations.clone(),
                     };
                     function_stack.push(function);
@@ -494,106 +492,6 @@ impl<'a> SymCacheConverter<'a> {
             if let btree_map::Entry::Vacant(vacant_entry) = self.ranges.entry(function_end) {
                 vacant_entry.insert(v9::raw::NO_SOURCE_LOCATION);
             }
-        }
-    }
-
-    /// Collects all variables from a [`Function`].
-    ///
-    /// This takes the current `function`, which may have been inlined into an `outer` function.
-    /// If the passed function is not inlined, then `base_idx` must point to the index of `function`
-    /// and depth is `0`.
-    fn process_symbolic_variables(
-        &mut self,
-        ts: &mut dyn TypeSerializer,
-        function: &Function<'_>,
-        base_idx: u32,
-        fn_depth: u32,
-    ) {
-        if !self.collect_variables || fn_depth > u8::MAX.into() {
-            return;
-        }
-
-        for variable in &function.variables {
-            let location_idx = self.variable_locations.len();
-            for location in variable.locations(function) {
-                // If the end address fits into a `u32` its components also fit.
-                if location
-                    .address
-                    .checked_add(location.size)
-                    .is_none_or(|v| v > u32::MAX as u64)
-                {
-                    continue;
-                }
-
-                let raw_loc: v9::raw::location::Enum = match location.location {
-                    di::VariableLocation::Register { register } => v9::raw::RegisterLocation {
-                        id: v9::convert::register_to_u16(register),
-                        _reserved: [0; _],
-                    }
-                    .into(),
-                    di::VariableLocation::CfaOffset { offset } => {
-                        let Ok(offset) = i32::try_from(offset) else {
-                            continue;
-                        };
-                        v9::raw::CfaOffsetLocation {
-                            offset,
-                            _reserved: [0; _],
-                        }
-                        .into()
-                    }
-                    di::VariableLocation::RegisterOffset { register, offset } => {
-                        let Ok(offset) = i32::try_from(offset) else {
-                            continue;
-                        };
-                        v9::raw::RegisterOffsetLocation {
-                            offset,
-                            id: v9::convert::register_to_u16(register),
-                            _reserved: [0; _],
-                        }
-                        .into()
-                    }
-                };
-                let (kind, data) = raw_loc.into_impl();
-
-                self.variable_locations.push(v9::raw::VariableLocationInfo {
-                    start: location.address as u32,
-                    size: location.size as u32,
-                    location: data,
-                    kind,
-                    _reserved: [0; _],
-                });
-            }
-
-            let num_locations = self.variable_locations.len() - location_idx;
-            if num_locations == 0 {
-                // No locations, no need to keep the variable around.
-                continue;
-            }
-
-            // Locations must already be sorted, this is an invariant on the `Function`.
-            debug_assert!(self.variable_locations[location_idx..].is_sorted_by_key(|v| v.start));
-
-            let type_idx = variable
-                .declaration
-                .ty
-                .as_ref()
-                .and_then(|ty| ts.serialize_type(ty, &mut self.types, &mut self.string_table))
-                .unwrap_or(v9::raw::Type::UNKNOWN);
-
-            let name_offset = self.string_table.insert(&variable.declaration.name) as u32;
-
-            self.function_variables
-                .entry(base_idx)
-                .or_default()
-                .push(v9::raw::Variable {
-                    name_offset,
-                    type_idx,
-                    location_idx: location_idx as u32,
-                    num_locations: num_locations as u32,
-                    depth: fn_depth as u8,
-                    kind: v9::convert::variable_kind_to_u8(variable.declaration.kind),
-                    _reserved: [0; _],
-                });
         }
     }
 
@@ -759,74 +657,7 @@ impl<'a> SymCacheConverter<'a> {
             return Ok(());
         }
 
-        let num_variables: u32 = self
-            .function_variables
-            .values()
-            .map(|v| v.len() as u32)
-            .sum();
-
-        writer.align_to(8)?;
-
-        let types::Types { types, members } = self.types.into_types();
-
-        writer.write_all(
-            v9::raw::VariableHeader {
-                num_variables,
-                num_variable_locations: self.variable_locations.len() as u32,
-                num_types: types.len() as u32,
-                num_structure_members: members.len() as u32,
-            }
-            .as_bytes(),
-        )?;
-
-        let function_variables = (0..header.num_functions).scan(0u32, |next_idx, function_idx| {
-            let variables = self
-                .function_variables
-                .get_mut(&function_idx)
-                .map(|v| v.as_mut_slice());
-
-            let Some(variables) = variables.filter(|v| !v.is_empty()) else {
-                return Some(v9::raw::NO_VARIABLES);
-            };
-
-            // Sort by depth, to allow a more efficient lookup/scan.
-            variables.sort_unstable_by_key(|v| v.depth);
-
-            let res = v9::raw::FunctionVariables {
-                variable_idx: *next_idx,
-                num_variables: variables.len() as u32,
-            };
-            *next_idx += res.num_variables;
-            Some(res)
-        });
-        writer.align_to(8)?;
-        for fv in function_variables {
-            writer.write_all(fv.as_bytes())?;
-        }
-
-        writer.align_to(8)?;
-        for vars in self.function_variables.values() {
-            for v in vars {
-                writer.write_all(v.as_bytes())?;
-            }
-        }
-
-        writer.align_to(8)?;
-        for l in &self.variable_locations {
-            writer.write_all(l.as_bytes())?;
-        }
-
-        writer.align_to(8)?;
-        for t in types {
-            writer.write_all(t.as_bytes())?;
-        }
-
-        writer.align_to(8)?;
-        for member in members {
-            writer.write_all(member.as_bytes())?;
-        }
-
-        Ok(())
+        self.bindings.write(&mut writer, self.types.into_types())
     }
 }
 

@@ -1,5 +1,3 @@
-use std::cell::Cell;
-use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use symbolic_common::{Arch, CpuFamily, Language};
@@ -9,7 +7,7 @@ use watto::StringTable;
 use crate::v9::{SymCache, convert, raw};
 use crate::{
     BaseClass, File, Function, PointerType, PrimitiveType, QualifiedType, StructureMember,
-    StructureType, Type, TypeDefType, TypeId, VariableKind, VariableLocation, VariableLocationInfo,
+    StructureType, Type, TypeDefType, TypeId, VariableKind, VariableLocationInfo,
 };
 
 impl<'data> SymCache<'data> {
@@ -188,7 +186,6 @@ pub struct SourceLocation<'data, 'cache> {
     cache: &'cache SymCache<'data>,
     source_location: &'data raw::SourceLocation,
     addr: u32,
-    base_fn: Cell<Option<(u32, u8)>>,
 }
 
 impl<'data, 'cache> SourceLocation<'data, 'cache> {
@@ -213,56 +210,27 @@ impl<'data, 'cache> SourceLocation<'data, 'cache> {
 
     /// The variables available at this instruction.
     pub fn variables(&self) -> Variables<'data, 'cache> {
-        let (base_fn_idx, depth) = self.resolve_base();
-
-        let (current, remaining) = self
-            .cache
-            .function_variables
-            .get(base_fn_idx as usize)
-            // We can potentially optimize here and use a binary search as variables are
-            // sorted by their depth. This likely requires some minimum `num_variables` breakpoint
-            // to beat the linear search though.
-            .map(|fv| (fv.variable_idx, fv.num_variables))
-            .unwrap_or((u32::MAX, 0));
-
+        let bindings = &self.cache.bindings;
+        let key = (
+            self.source_location.function_idx,
+            self.source_location.inlined_into_idx,
+        );
+        let pos = bindings.frames.partition_point(|f| {
+            ((f.function_idx, f.inlined_into_idx), f.start) <= (key, self.addr)
+        });
+        let frame = bindings.frames[..pos]
+            .last()
+            .filter(|f| (f.function_idx, f.inlined_into_idx) == key && self.addr < f.end);
+        let current = frame.map_or(0, |f| f.first_variable);
         Variables {
             cache: self.cache,
             current,
-            remaining,
+            frame,
+            block: bindings
+                .blocks
+                .partition_point(|b| b.end_variable <= current),
             addr: self.addr,
-            depth,
         }
-    }
-
-    /// Calculates the inline depth of this source location.
-    ///
-    /// A location which is part of a non-inlined 'outermost' function is at depth 0,
-    /// if the location was inlined into an outermost function it is at depth 1.
-    ///
-    /// Returns `u8::MAX` if the depth cannot be resolved, because the inlinee chain is too deep.
-    fn resolve_base(&self) -> (u32, u8) {
-        if let Some(cached) = self.base_fn.get() {
-            return cached;
-        }
-
-        let mut current = self.source_location;
-        let mut depth = 0;
-        while current.inlined_into_idx != u32::MAX && depth < u8::MAX {
-            match self
-                .cache
-                .source_locations
-                .get(current.inlined_into_idx as usize)
-            {
-                Some(parent) => {
-                    current = parent;
-                    depth += 1;
-                }
-                None => break,
-            }
-        }
-
-        self.base_fn.set(Some((current.function_idx, depth)));
-        (current.function_idx, depth)
     }
 }
 
@@ -296,7 +264,6 @@ impl<'data, 'cache> Iterator for SourceLocations<'data, 'cache> {
                     cache: self.cache,
                     source_location,
                     addr: self.addr,
-                    base_fn: None.into(),
                 })
             })
     }
@@ -356,41 +323,59 @@ impl<'data> Iterator for Files<'data> {
 pub struct Variables<'data, 'cache> {
     cache: &'cache SymCache<'data>,
     current: u32,
-    remaining: u32,
+    frame: Option<&'data raw::Frame>,
+    block: usize,
     addr: u32,
-    depth: u8,
+}
+
+/// Return a slice indexed by cumulative exclusive ends, including the first
+/// list whose implicit lower bound is zero. All offsets are untrusted.
+fn list<T>(items: &[T], previous: Option<u32>, end: u32) -> Option<&[T]> {
+    items.get(previous.unwrap_or(0) as usize..end as usize)
 }
 
 impl<'data, 'cache> Iterator for Variables<'data, 'cache> {
     type Item = Variable<'data, 'cache>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        if self.current == u32::MAX {
-            return None;
-        }
-
-        while self.remaining > 0 {
-            let variable = self.cache.variables.get(self.current as usize)?;
-            self.remaining -= 1;
-            self.current += 1;
-
-            // Note: variables are stored ordered by their depth.
-            match variable.depth.cmp(&self.depth) {
-                // We need to still search for the start of the variable block matching this depth.
-                Ordering::Less => continue,
-                // This is a match.
-                Ordering::Equal => {
-                    return Some(Variable {
-                        cache: self.cache,
-                        variable,
-                        addr: self.addr,
-                    });
+        let frame = self.frame?;
+        let tables = &self.cache.bindings;
+        while self.current < frame.end_variable {
+            let mut bounds = frame.start..frame.end;
+            if let Some(block) = tables.blocks.get(self.block)
+                && block.first_variable <= self.current
+            {
+                if block.end_variable <= self.current {
+                    return None;
                 }
-                // All variables at that depth are exhausted.
-                Ordering::Greater => return None,
+                let previous = self
+                    .block
+                    .checked_sub(1)
+                    .map(|i| tables.blocks[i].end_range);
+                let parts = list(tables.block_ranges, previous, block.end_range)?;
+                let pos = parts.partition_point(|r| r.end <= self.addr);
+                let Some(part) = parts.get(pos).filter(|r| r.start <= self.addr) else {
+                    self.current = block.end_variable;
+                    self.block += 1;
+                    continue;
+                };
+                bounds = part.start..part.end;
+                if self.current + 1 == block.end_variable {
+                    self.block += 1;
+                }
             }
+            let variable = tables.variables.get(self.current as usize)?;
+            self.current += 1;
+            let idx = variable.declaration & !raw::Variable::LOCAL;
+            let declaration = tables.declarations.get(idx as usize)?;
+            return Some(Variable {
+                cache: self.cache,
+                variable,
+                declaration,
+                addr: self.addr,
+                bounds,
+            });
         }
-
         None
     }
 }
@@ -399,101 +384,93 @@ impl<'data, 'cache> Iterator for Variables<'data, 'cache> {
 pub struct Variable<'data, 'cache> {
     cache: &'cache SymCache<'data>,
     variable: &'data raw::Variable,
+    declaration: &'data raw::Declaration,
     addr: u32,
+    bounds: std::ops::Range<u32>,
 }
 
-impl<'data, 'cache> Variable<'data, 'cache> {
-    /// The variable name.
+impl<'data> Variable<'data, '_> {
     pub fn name(&self) -> Option<&'data str> {
-        self.cache.get_string(self.variable.name_offset)
+        self.cache.get_string(self.declaration.name_offset)
     }
 
-    /// The kind of the variable.
     pub fn kind(&self) -> VariableKind {
-        convert::u8_to_variable_kind(self.variable.kind)
-    }
-
-    /// The type of the variable.
-    pub fn ty(&self) -> Option<Type<'data>> {
-        self.cache.get_type(self.variable.type_idx)
-    }
-
-    /// All valid and active locations of this variable at the current instruction.
-    pub fn locations(&self) -> VariableLocations<'data> {
-        let start = self.variable.location_idx as usize;
-        let end = start + self.variable.num_locations as usize;
-
-        // Can use a binary search here similar to what we can do for variables and their depth,
-        // just only for the end index.
-        //
-        // Locations are ordered by their start address, meaning we can pin point the first start
-        // address which is past our search address (`self.addr`).
-        //
-        // This will likely also only pay off when there is a minimum amount of locations available,
-        // otherwise the linear search will just beat it.
-        let locations = self.cache.variable_locations.get(start..end).unwrap_or(&[]);
-
-        VariableLocations {
-            locations: locations.iter(),
-            cpu_family: Arch::from_u32(self.cache.header.arch).cpu_family(),
-            addr: self.addr,
+        if self.variable.declaration & raw::Variable::LOCAL == 0 {
+            VariableKind::Parameter
+        } else {
+            VariableKind::Local
         }
     }
+
+    pub fn ty(&self) -> Option<Type<'data>> {
+        self.cache.get_type(self.declaration.type_idx)
+    }
+
+    pub fn locations(&self) -> VariableLocations<'data> {
+        let tables = &self.cache.bindings;
+        let id = self.variable.location;
+        let mut result = VariableLocations {
+            locations: tables.locations,
+            ranges: [].iter(),
+            whole: None,
+            cpu_family: Arch::from_u32(self.cache.header.arch).cpu_family(),
+            addr: self.addr,
+        };
+        if id & raw::Variable::LIST == 0 {
+            result.whole = Some(raw::LocationRange {
+                start: self.bounds.start,
+                end: self.bounds.end,
+                location_idx: id,
+            });
+        } else {
+            let idx = (id & !raw::Variable::LIST) as usize;
+            if let Some(&end) = tables.list_ends.get(idx) {
+                let previous = idx.checked_sub(1).map(|i| tables.list_ends[i]);
+                result.ranges = list(tables.ranges, previous, end)
+                    .unwrap_or_default()
+                    .iter();
+            }
+        }
+        result
+    }
 }
 
+/// All active copies of a value, including overlapping explicit ranges.
 #[derive(Debug, Clone)]
 pub struct VariableLocations<'data> {
-    locations: std::slice::Iter<'data, raw::VariableLocationInfo>,
+    locations: &'data [raw::Location],
+    ranges: std::slice::Iter<'data, raw::LocationRange>,
+    whole: Option<raw::LocationRange>,
     cpu_family: CpuFamily,
     addr: u32,
 }
 
-impl<'data> Iterator for VariableLocations<'data> {
+impl Iterator for VariableLocations<'_> {
     type Item = VariableLocationInfo;
 
     fn next(&mut self) -> Option<Self::Item> {
-        for location in self.locations.by_ref() {
-            // Start is past the search address, it cannot match
-            if location.start > self.addr {
+        for range in self
+            .whole
+            .take()
+            .into_iter()
+            .chain(self.ranges.by_ref().copied())
+        {
+            if range.start > self.addr {
                 return None;
             }
-
-            if self.addr < location.start + location.size {
-                let vl = match location.location() {
-                    Some(raw::location::Enum::register(reg)) => {
-                        let Some(register) = convert::u16_to_register(self.cpu_family, reg.id)
-                        else {
-                            continue;
-                        };
-                        VariableLocation::Register { register }
-                    }
-                    Some(raw::location::Enum::cfa_offset(co)) => VariableLocation::CfaOffset {
-                        offset: co.offset.into(),
-                    },
-                    Some(raw::location::Enum::register_offset(ro)) => {
-                        let Some(register) = convert::u16_to_register(self.cpu_family, ro.id)
-                        else {
-                            continue;
-                        };
-                        VariableLocation::RegisterOffset {
-                            register,
-                            offset: ro.offset.into(),
-                        }
-                    }
-                    None => {
-                        debug_assert!(false, "invalid variable location kind");
-                        continue;
-                    }
-                };
-
+            if self.addr < range.end
+                && let Some(location) = self
+                    .locations
+                    .get(range.location_idx as usize)
+                    .and_then(|loc| loc.into_di(self.cpu_family))
+            {
                 return Some(VariableLocationInfo {
-                    address: location.start.into(),
-                    size: location.size.into(),
-                    location: vl,
+                    address: range.start.into(),
+                    size: (range.end - range.start).into(),
+                    location,
                 });
             }
         }
-
         None
     }
 }
@@ -550,9 +527,7 @@ mod tests {
             ranges: &ranges,
             string_bytes: &[],
             variable_header: None,
-            function_variables: &[],
-            variables: &[],
-            variable_locations: &[],
+            bindings: Default::default(),
             types: &[],
             structure_members: &[],
         };

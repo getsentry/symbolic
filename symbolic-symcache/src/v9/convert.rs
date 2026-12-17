@@ -1,6 +1,6 @@
 use symbolic_common::CpuFamily;
 use symbolic_common::register::Register;
-use symbolic_debuginfo::{self as di, PrimitiveTypeEncoding, VariableKind};
+use symbolic_debuginfo::{self as di, PrimitiveTypeEncoding};
 
 use crate::v9::raw;
 
@@ -83,36 +83,49 @@ pub fn primitive_type_encoding_to_u8(encoding: Option<PrimitiveTypeEncoding>) ->
     }
 }
 
-/// Converts a `u8` back into a [`VariableKind`].
-///
-/// The input is expected to be a tag produced by [`variable_kind_to_u8`]. If the kind is unknown
-/// the implementation falls back to [`VariableKind::Local`].
-pub fn u8_to_variable_kind(kind: u8) -> VariableKind {
-    match kind {
-        0 => VariableKind::Parameter,
-        1 => VariableKind::Local,
-        // A variable kind is not optional, an unknown value is either due to a symcache version mismatch,
-        // a corrupted cache or a bug.
-        _ => {
-            debug_assert!(false, "invalid variable kind");
-            VariableKind::Local
-        }
+impl raw::Location {
+    pub fn from_di(location: &di::VariableLocation) -> Option<Self> {
+        let (kind, register, offset) = match *location {
+            di::VariableLocation::Register { register } => {
+                (Self::REGISTER, register_to_u16(register), 0)
+            }
+            di::VariableLocation::CfaOffset { offset } => {
+                (Self::CFA_OFFSET, 0, offset.try_into().ok()?)
+            }
+            di::VariableLocation::RegisterOffset { register, offset } => (
+                Self::REGISTER_OFFSET,
+                register_to_u16(register),
+                offset.try_into().ok()?,
+            ),
+        };
+        Some(Self {
+            kind,
+            register,
+            offset,
+            _reserved: 0,
+        })
+    }
+
+    pub fn into_di(self, cpu: CpuFamily) -> Option<di::VariableLocation> {
+        let register = || u16_to_register(cpu, self.register);
+        let offset = self.offset.into();
+        Some(match self.kind {
+            Self::REGISTER => di::VariableLocation::Register {
+                register: register()?,
+            },
+            Self::CFA_OFFSET => di::VariableLocation::CfaOffset { offset },
+            Self::REGISTER_OFFSET => di::VariableLocation::RegisterOffset {
+                register: register()?,
+                offset,
+            },
+            _ => return None,
+        })
     }
 }
 
-/// Converts a [`VariableKind`] to a `u8` to be stored in [`Variable::kind`].
+/// Converts a [`Register`] into a `u16` to be stored in [`Location::register`].
 ///
-/// [`Variable::kind`]: crate::v9::raw::Variable::kind
-pub fn variable_kind_to_u8(kind: VariableKind) -> u8 {
-    match kind {
-        VariableKind::Parameter => 0,
-        VariableKind::Local => 1,
-    }
-}
-
-/// Converts a [`Register`] into a `u16` to be stored in [`RegisterLocation::id`].
-///
-/// [`RegisterLocation::id`]: crate::v9::raw::RegisterLocation::id
+/// [`Location::register`]: crate::v9::raw::Location::register
 pub fn register_to_u16(register: Register) -> u16 {
     register.to_dwarf()
 }

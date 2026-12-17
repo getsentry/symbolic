@@ -504,7 +504,8 @@ macro_rules! impl_version {
                 }
             }
 
-            /// The variables available at this instruction.
+            /// Variables visible in this frame at the current instruction.
+            /// A visible variable can have no active locations at this PC.
             pub fn variables(&self) -> Variables<'data, 'cache> {
                 match self.0 {
                     $(SourceLocationInner::$version(ref loc) => loc.variables().into(),)+
@@ -592,7 +593,7 @@ macro_rules! impl_version {
                 }
             }
 
-            /// All valid and active locations of this variable at the current instruction.
+            /// The resolved type of this variable, if known.
             pub fn ty(&self) -> Option<Type<'data>> {
                 match self.0 {
                     $(VariableInner::$version(ref var) => var.ty(),)+
