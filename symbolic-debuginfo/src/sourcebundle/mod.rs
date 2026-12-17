@@ -44,12 +44,11 @@ use std::fmt::{Display, Formatter};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, ErrorKind, Read, Seek, Write};
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::{fmt, io};
 
 use parking_lot::Mutex;
 use percent_encoding::percent_decode_str;
-use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize};
 use thiserror::Error;
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -74,8 +73,6 @@ static MANIFEST_PATH: &str = "manifest.json";
 
 /// Path at which files will be written into the bundle.
 static FILES_PATH: &str = "files";
-
-static SANE_PATH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r":?[/\\]+").unwrap());
 
 fn open_source_file(path: &str) -> Option<BufReader<File>> {
     if let Ok(file) = File::open(path) {
@@ -1106,7 +1103,20 @@ impl SourceBundleManifest {
 /// This removes all special characters. The path in the bundle will mostly resemble the original
 /// path, except for unsupported components.
 fn sanitize_bundle_path(path: &str) -> String {
-    let mut sanitized = SANE_PATH_RE.replace_all(path, "/").into_owned();
+    // Replaces every `:?[/\\]+` run with a single `/`.
+    let mut sanitized = String::with_capacity(path.len());
+    let mut chars = path.chars().peekable();
+    while let Some(c) = chars.next() {
+        let is_sep = |c: char| c == '/' || c == '\\';
+        if is_sep(c) || (c == ':' && chars.peek().is_some_and(|&n| is_sep(n))) {
+            while chars.peek().is_some_and(|&n| is_sep(n)) {
+                chars.next();
+            }
+            sanitized.push('/');
+        } else {
+            sanitized.push(c);
+        }
+    }
     if sanitized.starts_with('/') {
         sanitized.remove(0);
     }

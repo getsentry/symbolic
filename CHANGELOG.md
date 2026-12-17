@@ -10,6 +10,10 @@
 
 - Look up the Source Server information of PDB line records once per file instead of once per line, which avoids building and normalizing the path of the file for every line. This makes iterating the functions of PDBs with a Source Server stream up to 28% faster. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
 
+**Internal**
+
+- Drop the `regex` dependency and the zip crate's Zopfli encoder from `symbolic-debuginfo`, which cuts the `@sentry/symbolic` WASM build by about a third. ([#1244](https://github.com/getsentry/symbolic/pull/1244))
+
 ## 14.0.0-alpha.8
 
 **Features**
