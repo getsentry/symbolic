@@ -2605,6 +2605,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "symbolic-probe"
+version = "14.0.0-alpha.8"
+dependencies = [
+ "js-sys",
+ "pdb2",
+ "similar-asserts",
+ "symbolic-common",
+ "symbolic-debuginfo",
+ "symbolic-testutils",
+ "thiserror",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "symbolic-sourcemapcache"
 version = "14.0.0-alpha.8"
 dependencies = [

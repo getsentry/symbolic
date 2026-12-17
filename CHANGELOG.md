@@ -4,6 +4,7 @@
 
 **Features**
 
+- Add `symbolic-probe`, which reads the metadata of a PDB (debug ID, architecture and features) through any `Read + Seek` source without loading the whole file. `@sentry/symbolic` exposes it as `probeObject(read, size)` from `@sentry/symbolic/probe`, with its own small WASM, so the Sentry CLI can handle PDBs that don't fit in WASM memory. ([#1246](https://github.com/getsentry/symbolic/pull/1246))
 - Add `FileInfo::name_bytes` and `FileInfo::dir_bytes`, which return the raw bytes of the file name and directory without UTF-8 validation. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
 
 **Performance**

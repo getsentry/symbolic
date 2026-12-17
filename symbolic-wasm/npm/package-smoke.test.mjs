@@ -12,7 +12,7 @@
 // `SMOKE_FIXTURE` points at a debug-info fixture in the repo.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
@@ -23,6 +23,10 @@ const require = createRequire(import.meta.url);
 const symbolic = await import("@sentry/symbolic");
 const wasmPath = require.resolve("@sentry/symbolic/symbolic_bg.wasm");
 symbolic.initSync({ module: readFileSync(wasmPath) });
+
+// The `./probe` export ships its own, smaller wasm.
+const probe = await import("@sentry/symbolic/probe");
+probe.initSync({ module: readFileSync(require.resolve("@sentry/symbolic/probe_bg.wasm")) });
 
 const data = new Uint8Array(readFileSync(process.env.SMOKE_FIXTURE));
 const ppdbData = new Uint8Array(readFileSync(process.env.SMOKE_FIXTURE_PPDB));
@@ -122,4 +126,36 @@ test("il2cppLineMapping extracts source_info markers via a provider", () => {
   // A non-Uint8Array return is rejected rather than silently coerced (e.g. a
   // number would otherwise become a zero-filled buffer).
   assert.throws(() => symbolic.il2cppLineMapping(object, () => 5));
+});
+
+test("probeObject reads PDB metadata through a read callback", () => {
+  const fd = openSync(process.env.SMOKE_FIXTURE_PDB, "r");
+  try {
+    const { size } = fstatSync(fd);
+    let bytesRead = 0;
+    const read = (offset, length) => {
+      const buf = new Uint8Array(length);
+      bytesRead += readSync(fd, buf, 0, length, offset);
+      return buf;
+    };
+
+    const info = probe.probeObject(read, size);
+    const [expected] = new symbolic.Archive(
+      new Uint8Array(readFileSync(process.env.SMOKE_FIXTURE_PDB)),
+    ).objects();
+
+    assert.equal(info.fileFormat, "pdb");
+    assert.equal(info.debugId, expected.debugId);
+    assert.equal(info.arch, expected.arch);
+    assert.equal(info.kind, expected.kind);
+    assert.ok(bytesRead < size / 4, `read ${bytesRead} of ${size} bytes`);
+
+    // Formats that probeObject doesn't support yet return undefined.
+    assert.equal(
+      probe.probeObject((offset, length) => data.subarray(offset, offset + length), data.length),
+      undefined,
+    );
+  } finally {
+    closeSync(fd);
+  }
 });

@@ -15,6 +15,11 @@
       "default": "./symbolic.js"
     },
     "./symbolic_bg.wasm": "./symbolic_bg.wasm",
+    "./probe": {
+      "types": "./probe.d.ts",
+      "default": "./probe.js"
+    },
+    "./probe_bg.wasm": "./probe_bg.wasm",
     "./package.json": "./package.json"
   },
   "files": [
@@ -22,10 +27,15 @@
     "symbolic.d.ts",
     "symbolic_bg.wasm",
     "symbolic_bg.wasm.d.ts",
+    "probe.js",
+    "probe.d.ts",
+    "probe_bg.wasm",
+    "probe_bg.wasm.d.ts",
     "README.md"
   ],
   "sideEffects": [
-    "./symbolic.js"
+    "./symbolic.js",
+    "./probe.js"
   ],
   "license": "MIT",
   "homepage": "https://github.com/getsentry/symbolic",

@@ -43,6 +43,32 @@ console.log(parse_debug_file(bytes));
 - `peek_format(data: Uint8Array): string` — detect the format without a full
   parse.
 
+## Probing large files
+
+`@sentry/symbolic/probe` reads the metadata of a debug file without loading it
+into memory, for files too big for WebAssembly. It ships its own, much smaller
+wasm. Only PDB is supported so far; for other formats `probeObject` returns
+`undefined`.
+
+```js
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from "node:fs";
+import { createRequire } from "node:module";
+import { initSync, probeObject } from "@sentry/symbolic/probe";
+
+const require = createRequire(import.meta.url);
+initSync({ module: readFileSync(require.resolve("@sentry/symbolic/probe_bg.wasm")) });
+
+const fd = openSync("./huge.pdb", "r");
+const info = probeObject((offset, length) => {
+  const buf = new Uint8Array(length);
+  readSync(fd, buf, 0, length, offset);
+  return buf;
+}, fstatSync(fd).size);
+closeSync(fd);
+
+console.log(info?.debugId, info?.arch);
+```
+
 ## Notes
 
 - zstd-compressed ELF debug sections are decompressed with the pure-Rust

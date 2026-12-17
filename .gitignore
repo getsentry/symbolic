@@ -28,4 +28,8 @@ __pycache__/
 /symbolic-wasm/npm/symbolic.d.ts
 /symbolic-wasm/npm/symbolic_bg.wasm
 /symbolic-wasm/npm/symbolic_bg.wasm.d.ts
+/symbolic-wasm/npm/probe.js
+/symbolic-wasm/npm/probe.d.ts
+/symbolic-wasm/npm/probe_bg.wasm
+/symbolic-wasm/npm/probe_bg.wasm.d.ts
 /symbolic-wasm/npm/*.tgz

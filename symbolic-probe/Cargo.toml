@@ -1,0 +1,34 @@
+[package]
+name = "symbolic-probe"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = """
+Reads the metadata of large debug information files without loading them into memory, for the
+Sentry CLI. Published to npm as part of @sentry/symbolic.
+"""
+edition.workspace = true
+rust-version.workspace = true
+# Published to npm (@sentry/symbolic/probe), not crates.io.
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pdb2 = { workspace = true }
+symbolic-common = { version = "14.0.0-alpha.8", path = "../symbolic-common" }
+thiserror = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+
+[dev-dependencies]
+similar-asserts = { workspace = true }
+symbolic-debuginfo = { version = "14.0.0-alpha.8", path = "../symbolic-debuginfo" }
+symbolic-testutils = { path = "../symbolic-testutils" }
+
+[lints]
+workspace = true

@@ -35,7 +35,7 @@ wheel-manylinux-aarch64:
 .PHONY: wheel-manylinux-aarch64
 
 npm: ## Build the @sentry/symbolic WASM npm package
-	bash symbolic-wasm/build-npm.sh
+	sh symbolic-wasm/build-npm.sh
 .PHONY: npm
 
 
