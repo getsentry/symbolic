@@ -6,7 +6,7 @@
 
 - Cap Unreal file count to prevent memory amplification. ([#1232](https://github.com/getsentry/symbolic/pull/1232))
 - Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
-- Ignore JavaScript magic comments (`sourceMappingURL` and `debugId`) that appear inside string, template, or regex literals and block comments.
+- Ignore JavaScript magic comments (`sourceMappingURL` and `debugId`) that appear inside string, template, or regex literals and block comments. ([#1238](https://github.com/getsentry/symbolic/pull/1238))
 
 ## 14.0.0-alpha.7
 
