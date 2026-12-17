@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Internal**
+
+- Drop the `regex` dependency and the zip crate's Zopfli encoder from `symbolic-debuginfo`, which cuts the `@sentry/symbolic` WASM build by about a third.
+
 ## 14.0.0-alpha.8
 
 **Features**
