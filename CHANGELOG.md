@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+**Breaking changes**
+
+- Split `symbolic_debuginfo::Variable` into a shared `VariableDeclaration`, a lexical scope and `VariableLocations`. Read names, types and kinds through `variable.declaration` and iterate concrete locations with `variable.locations(function)`.
+
 **Features**
 
 - Preserve lexical scopes for DWARF and PDB variables and expose `Function::variables_at` for inspecting a concrete frame.
-
 - Add `FileInfo::name_bytes` and `FileInfo::dir_bytes`, which return the raw bytes of the file name and directory without UTF-8 validation. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
 
 **Performance**

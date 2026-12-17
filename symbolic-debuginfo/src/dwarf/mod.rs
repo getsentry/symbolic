@@ -602,6 +602,10 @@ struct DwarfUnit<'d, 'a> {
 
 type Builders<'a> = Vec<(Range, FunctionBuilder<'a>)>;
 
+// An origin is relative to the current unit or the debug-info section. Cache
+// only declarations inherited in full, never concrete attributes or locations.
+type Declarations<'d> = HashMap<(DwarfTypeRef, VariableKind), Arc<VariableDeclaration<'d>>>;
+
 struct RegularSubProgram<'a> {
     index: usize,
     depth: isize,
@@ -1279,6 +1283,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
         let mut function_stack: Vec<InProgressSubProgram<'d>> = vec![];
         // Keep lexical nesting separate from inline depth. A nested subprogram
         // starts a fresh frame even if its DIE is inside a lexical block.
+        let mut declarations = Declarations::new();
         let mut blocks: Vec<(isize, Arc<LexicalScope>)> = Vec::new();
 
         while !entries.is_empty() {
@@ -1386,7 +1391,8 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
                     let frame_base = function_stack
                         .last()
                         .and_then(|f| f.frame_base(&function_stack));
-                    if let Some(mut variable) = self.parse_variable(entries, abbrev, frame_base)?
+                    if let Some(mut variable) =
+                        self.parse_variable(entries, abbrev, frame_base, &mut declarations)?
                         && let Some(last_function) = function_stack.last_mut()
                     {
                         variable.scope = block.cloned();
@@ -1411,6 +1417,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
         entries: &mut EntriesRaw<'d, '_>,
         abbrev: &gimli::Abbreviation,
         frame_base: Option<FrameBase>,
+        declarations: &mut Declarations<'d>,
     ) -> Result<Option<ParsedVariable<'d>>, DwarfError> {
         let mut name = None;
         let mut ty = None;
@@ -1449,6 +1456,25 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
             return Ok(None);
         }
 
+        let Some(locations) = locations else {
+            return Ok(None);
+        };
+        let kind = match abbrev.tag() {
+            constants::DW_TAG_formal_parameter => VariableKind::Parameter,
+            _ => VariableKind::Local,
+        };
+        let key = origin
+            .filter(|_| name.is_none() && ty.is_none())
+            .and_then(|attr| self.inner.to_type_ref(attr))
+            .map(|reference| (reference, kind));
+        if let Some(declaration) = key.as_ref().and_then(|k| declarations.get(k)) {
+            return Ok(Some(ParsedVariable {
+                scope: None,
+                declaration: declaration.clone(),
+                locations,
+            }));
+        }
+
         // A concrete inlined or out-of-line instance of a variable only carries what is specific
         // to that instance, typically its location, and references the abstract instance for
         // everything else (DWARF 5, section 3.3.8.2). Likewise, a definition completing an earlier
@@ -1481,20 +1507,14 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
             }
         }
 
-        let (Some(name), Some(locations)) = (name, locations) else {
-            return Ok(None);
-        };
-
-        let kind = match abbrev.tag() {
-            constants::DW_TAG_formal_parameter => VariableKind::Parameter,
-            _ => VariableKind::Local,
-        };
-
+        let Some(name) = name else { return Ok(None) };
+        let declaration = Arc::new(VariableDeclaration { name, ty, kind });
+        if let Some(key) = key {
+            declarations.insert(key, declaration.clone());
+        }
         Ok(Some(ParsedVariable {
             scope: None,
-            name,
-            ty,
-            kind,
+            declaration,
             locations,
         }))
     }
@@ -1531,9 +1551,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
         };
         Some(Variable {
             scope: variable.scope.clone(),
-            name: variable.name.clone(),
-            ty: variable.ty.clone(),
-            kind: variable.kind,
+            declaration: variable.declaration.clone(),
             locations,
         })
     }
@@ -1640,9 +1658,7 @@ enum FrameBase {
 /// A variable before its locations are restricted to a concrete range.
 struct ParsedVariable<'data> {
     scope: Option<Arc<LexicalScope>>,
-    name: Cow<'data, str>,
-    ty: Option<TypeRef>,
-    kind: VariableKind,
+    declaration: Arc<VariableDeclaration<'data>>,
     locations: Locations,
 }
 

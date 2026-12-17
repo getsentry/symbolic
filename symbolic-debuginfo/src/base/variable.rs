@@ -314,9 +314,9 @@ impl LexicalScope {
     }
 }
 
-/// A single variable available in a function scope.
+/// The static declaration shared by concrete instances of a variable.
 #[derive(Debug, Clone)]
-pub struct Variable<'data> {
+pub struct VariableDeclaration<'data> {
     /// The name of the variable.
     pub name: Cow<'data, str>,
     /// The type of the variable.
@@ -325,6 +325,13 @@ pub struct Variable<'data> {
     pub ty: Option<TypeRef>,
     /// The kind of the variable.
     pub kind: VariableKind,
+}
+
+/// A concrete binding of a declaration in one function or inline instance.
+#[derive(Debug, Clone)]
+pub struct Variable<'data> {
+    /// The source declaration, independent of the storage used by this instance.
+    pub declaration: Arc<VariableDeclaration<'data>>,
     /// The enclosing block, or the entire owning function when absent.
     pub scope: Option<Arc<LexicalScope>>,
     /// Where this variable can be recovered.
@@ -375,7 +382,7 @@ impl Variable<'_> {
 }
 
 /// The variable kind.
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum VariableKind {
     /// The variable is a function parameter.
     Parameter,

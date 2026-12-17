@@ -574,12 +574,13 @@ impl<'a> SymCacheConverter<'a> {
             debug_assert!(self.variable_locations[location_idx..].is_sorted_by_key(|v| v.start));
 
             let type_idx = variable
+                .declaration
                 .ty
                 .as_ref()
                 .and_then(|ty| ts.serialize_type(ty, &mut self.types, &mut self.string_table))
                 .unwrap_or(v9::raw::Type::UNKNOWN);
 
-            let name_offset = self.string_table.insert(&variable.name) as u32;
+            let name_offset = self.string_table.insert(&variable.declaration.name) as u32;
 
             self.function_variables
                 .entry(base_idx)
@@ -590,7 +591,7 @@ impl<'a> SymCacheConverter<'a> {
                     location_idx: location_idx as u32,
                     num_locations: num_locations as u32,
                     depth: fn_depth as u8,
-                    kind: v9::convert::variable_kind_to_u8(variable.kind),
+                    kind: v9::convert::variable_kind_to_u8(variable.declaration.kind),
                     _reserved: [0; _],
                 });
         }

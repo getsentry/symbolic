@@ -15,8 +15,8 @@ use symbolic_common::{CpuFamily, register::Register};
 use crate::pdb::type_resolver::TypeResolver;
 use crate::pdb::{PdbDebugInfo, function_stack};
 use crate::{
-    LexicalScope, TypeRef, Variable, VariableKind, VariableLocation, VariableLocationInfo,
-    VariableLocations,
+    LexicalScope, TypeRef, Variable, VariableDeclaration, VariableKind, VariableLocation,
+    VariableLocationInfo, VariableLocations,
 };
 
 /// A key which identifies a local variable.
@@ -29,8 +29,9 @@ struct LocalKey<'a> {
 impl<'a> LocalKey<'a> {
     fn new(var: &'a Variable<'_>, raw_index: TypeIndex) -> Self {
         Self {
-            name: &var.name,
+            name: &var.declaration.name,
             type_index: var
+                .declaration
                 .ty
                 .as_ref()
                 .and_then(TypeRef::as_pdb)
@@ -161,12 +162,14 @@ impl<'scope, 'data> Scope<'scope, 'data> {
                     .map(Into::into);
                 self.push_local(
                     Variable {
-                        name: local.name.to_string(),
-                        ty,
-                        kind: match local.flags.isparam {
-                            true => VariableKind::Parameter,
-                            false => VariableKind::Local,
-                        },
+                        declaration: Arc::new(VariableDeclaration {
+                            name: local.name.to_string(),
+                            ty,
+                            kind: match local.flags.isparam {
+                                true => VariableKind::Parameter,
+                                false => VariableKind::Local,
+                            },
+                        }),
                         scope: None,
                         locations: VariableLocations::Ranges(Vec::new()),
                     },
@@ -226,7 +229,7 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             return;
         };
 
-        let frame_base = self.frame.base_register(local.kind);
+        let frame_base = self.frame.base_register(local.declaration.kind);
         let Some(location) = symbol.location(self.debug_info.cpu, frame_base) else {
             return;
         };
@@ -285,9 +288,11 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             return;
         }
         let variable = Variable {
-            name: var.name().to_string(),
-            ty: self.type_resolver.resolve_type(type_index).map(Into::into),
-            kind: var.kind(),
+            declaration: Arc::new(VariableDeclaration {
+                name: var.name().to_string(),
+                ty: self.type_resolver.resolve_type(type_index).map(Into::into),
+                kind: var.kind(),
+            }),
             scope: None,
             locations: VariableLocations::Scope(location),
         };

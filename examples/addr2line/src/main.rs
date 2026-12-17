@@ -147,7 +147,10 @@ fn resolve(
                 .peekable();
 
             if locations.peek().is_some() {
-                println!("    {} ({})", variable.name, variable.kind);
+                println!(
+                    "    {} ({})",
+                    variable.declaration.name, variable.declaration.kind
+                );
             }
 
             for location in locations {
@@ -163,7 +166,7 @@ fn resolve(
                 println!();
             }
 
-            if let Some(ty) = &variable.ty {
+            if let Some(ty) = &variable.declaration.ty {
                 print!("      type: ");
                 print_type(session, ty, 10)?;
                 println!()

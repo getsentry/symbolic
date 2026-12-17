@@ -105,12 +105,12 @@ impl fmt::Debug for FunctionsDebug<'_, '_> {
                     f,
                     "{:indent$}    {} ({})",
                     "",
-                    variable.name,
-                    variable.kind,
+                    variable.declaration.name,
+                    variable.declaration.kind,
                     indent = self.depth * 2
                 )?;
 
-                if let Some(ty) = &variable.ty {
+                if let Some(ty) = &variable.declaration.ty {
                     writeln!(f, "{:indent$}      type:", "", indent = self.depth * 2)?;
                     write!(
                         f,
@@ -707,6 +707,23 @@ fn test_elf_variables() -> Result<(), Error> {
 
     let session = object.debug_session()?;
     let functions = session.functions().collect::<Result<Vec<_>, _>>()?;
+
+    // The out-of-line copy and the inline instance both inherit the parameter
+    // from the same abstract DIE. Each still owns its own location expression.
+    let standalone = functions
+        .iter()
+        .find(|f| f.name.as_str() == "_Z7inlinedi")
+        .unwrap();
+    let inline = functions
+        .iter()
+        .flat_map(|f| &f.inlinees)
+        .find(|f| f.name.as_str() == "_Z7inlinedi")
+        .unwrap();
+    assert_eq!(standalone.variables[0].declaration.name, "param");
+    assert!(std::sync::Arc::ptr_eq(
+        &standalone.variables[0].declaration,
+        &inline.variables[0].declaration,
+    ));
 
     insta::assert_debug_snapshot!("elf_variables", FunctionsDebug::new(&session, &functions));
 
@@ -1509,7 +1526,7 @@ fn test_elf_lexical_blocks() -> Result<(), Error> {
     let names = |offset| {
         function
             .variables_at(function.address + offset)
-            .map(|v| &*v.name)
+            .map(|v| &*v.declaration.name)
             .collect::<Vec<_>>()
     };
     assert_eq!(names(0), ["x"]);

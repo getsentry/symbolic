@@ -549,7 +549,7 @@ fn ensure_proper_nesting(
 mod tests {
     use symbolic_common::register::{Amd64Register, Register};
 
-    use crate::{VariableKind, VariableLocation, VariableLocationInfo};
+    use crate::{VariableDeclaration, VariableKind, VariableLocation, VariableLocationInfo};
 
     use super::*;
 
@@ -576,9 +576,12 @@ mod tests {
         let mut line_infos = IndexSet::default();
         let mut builder = FunctionBuilder::new(Name::from("outer"), b"/src", 0x10, 0x30);
         builder.add_variable(Variable {
-            name: "value".into(),
-            ty: None,
-            kind: VariableKind::Local,
+            declaration: VariableDeclaration {
+                name: "value".into(),
+                ty: None,
+                kind: VariableKind::Local,
+            }
+            .into(),
             scope: None,
             locations: VariableLocations::Ranges(vec![VariableLocationInfo {
                 address: 0x10,
@@ -674,9 +677,11 @@ mod tests {
             inline: false,
             variables: [
                 Variable {
-                    name: "value",
-                    ty: None,
-                    kind: Local,
+                    declaration: VariableDeclaration {
+                        name: "value",
+                        ty: None,
+                        kind: Local,
+                    },
                     scope: None,
                     locations: Ranges(
                         [
@@ -750,9 +755,12 @@ mod tests {
     #[test]
     fn test_inlinee_variable_fixup_location_ranges() {
         let variable = Variable {
-            name: "value".into(),
-            ty: None,
-            kind: VariableKind::Local,
+            declaration: VariableDeclaration {
+                name: "value".into(),
+                ty: None,
+                kind: VariableKind::Local,
+            }
+            .into(),
             scope: None,
             locations: VariableLocations::Ranges(vec![VariableLocationInfo {
                 address: 0x10,
@@ -812,9 +820,11 @@ mod tests {
                     inline: true,
                     variables: [
                         Variable {
-                            name: "value",
-                            ty: None,
-                            kind: Local,
+                            declaration: VariableDeclaration {
+                                name: "value",
+                                ty: None,
+                                kind: Local,
+                            },
                             scope: None,
                             locations: Ranges(
                                 [
