@@ -1277,10 +1277,17 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
         output: &mut FunctionsOutput<'_, 'd>,
     ) -> Result<(), DwarfError> {
         let mut function_stack: Vec<InProgressSubProgram<'d>> = vec![];
+        // Keep lexical nesting separate from inline depth. A nested subprogram
+        // starts a fresh frame even if its DIE is inside a lexical block.
+        let mut blocks: Vec<(isize, Arc<LexicalScope>)> = Vec::new();
 
         while !entries.is_empty() {
             let dw_die_offset = entries.next_offset();
             let next_depth = entries.next_depth();
+
+            while blocks.last().is_some_and(|(depth, _)| *depth >= next_depth) {
+                blocks.pop();
+            }
 
             // Use next_depth to finish any in-progress functions that are higher on the stack.
             while let Some(last_func) = function_stack.last() {
@@ -1303,7 +1310,40 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
                 Some(InProgressSubProgram::Deadcode(_))
             );
 
+            let block = blocks.last().and_then(|(depth, scope)| {
+                (*depth > function_stack.last()?.depth()).then_some(scope)
+            });
             match abbrev.tag() {
+                constants::DW_TAG_lexical_block if !deadcode_top && !function_stack.is_empty() => {
+                    // A block with no address attributes inherits its parent bounds.
+                    // Explicit but empty ranges instead describe eliminated code.
+                    let bounded = abbrev.attributes().iter().any(|a| {
+                        matches!(a.name(), constants::DW_AT_low_pc | constants::DW_AT_ranges)
+                    });
+                    if !bounded {
+                        entries.skip_attributes(abbrev.attributes())?;
+                        continue;
+                    }
+                    let (ranges, _) = self.parse_ranges(entries, abbrev, &mut output.range_buf)?;
+                    let mut bounds = Vec::new();
+                    for r in ranges {
+                        let start = offset(r.begin, self.inner.info.address_offset);
+                        let end = start.saturating_add(r.end - r.begin);
+                        if let Some(parent) = block {
+                            let first = parent.ranges.partition_point(|p| p.end <= start);
+                            for p in parent.ranges[first..].iter().take_while(|p| p.start < end) {
+                                bounds.push(start.max(p.start)..end.min(p.end));
+                            }
+                        } else {
+                            bounds.push(start..end);
+                        }
+                    }
+                    let scope = LexicalScope {
+                        depth: block.map_or(1, |p| p.depth + 1),
+                        ranges: bounds,
+                    };
+                    blocks.push((next_depth, Arc::new(scope)));
+                }
                 // Always process a subprogram, even if we have a deadcode frame at top of stack.
                 constants::DW_TAG_subprogram => {
                     let program = self.consume_subprogram_tag(
@@ -1346,9 +1386,10 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
                     let frame_base = function_stack
                         .last()
                         .and_then(|f| f.frame_base(&function_stack));
-                    if let Some(variable) = self.parse_variable(entries, abbrev, frame_base)?
+                    if let Some(mut variable) = self.parse_variable(entries, abbrev, frame_base)?
                         && let Some(last_function) = function_stack.last_mut()
                     {
+                        variable.scope = block.cloned();
                         last_function.push_variable(variable);
                     }
                 }
@@ -1450,6 +1491,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
         };
 
         Ok(Some(ParsedVariable {
+            scope: None,
             name,
             ty,
             kind,
@@ -1492,6 +1534,7 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
 
         locations.sort_unstable_by_key(|location| location.address);
         Some(Variable {
+            scope: variable.scope.clone(),
             name: variable.name.clone(),
             ty: variable.ty.clone(),
             kind: variable.kind,
@@ -1600,6 +1643,7 @@ enum FrameBase {
 
 /// A variable before its locations are restricted to a concrete range.
 struct ParsedVariable<'data> {
+    scope: Option<Arc<LexicalScope>>,
     name: Cow<'data, str>,
     ty: Option<TypeRef>,
     kind: VariableKind,

@@ -81,3 +81,14 @@ Currently not covered, worth adding when the surrounding support lands:
   unoptimized snapshot and a `DW_OP_breg` one in the optimized snapshot.
 - Non-DWARF formats. The same source should build to a PDB and a dSYM once those backends grow
   variable support.
+
+## Lexical blocks
+
+The separate `blocks` fixture tests mutually exclusive branch locals with
+whole-block locations. To rebuild with Clang 20 and the Rust toolchain linker,
+run the following in this directory.
+
+```sh
+clang -target x86_64-unknown-linux-gnu -O0 -gdwarf-4 -fdebug-compilation-dir=/fixture -c blocks.c -o /tmp/blocks.o
+"$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin/rust-lld" -flavor gnu -e test -o blocks /tmp/blocks.o
+```

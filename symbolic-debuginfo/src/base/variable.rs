@@ -1,4 +1,4 @@
-use std::{borrow::Cow, fmt};
+use std::{borrow::Cow, fmt, ops::Range, sync::Arc};
 
 use symbolic_common::register::Register;
 
@@ -294,6 +294,26 @@ impl fmt::Display for Size {
     }
 }
 
+/// A lexical block in one concrete function or inline instance.
+///
+/// The ranges already account for enclosing lexical blocks. Sharing a block
+/// between its variables preserves its identity without a recursive tree.
+#[derive(Debug, Clone)]
+pub struct LexicalScope {
+    /// Nesting within the function, starting at one for its immediate children.
+    pub depth: u32,
+    /// Sorted, disjoint half-open instruction ranges, relative to the image.
+    pub ranges: Vec<Range<u64>>,
+}
+
+impl LexicalScope {
+    /// Whether this block is active at the given instruction.
+    pub fn contains(&self, address: u64) -> bool {
+        let idx = self.ranges.partition_point(|r| r.end <= address);
+        self.ranges.get(idx).is_some_and(|r| r.contains(&address))
+    }
+}
+
 /// A single variable available in a function scope.
 #[derive(Debug, Clone)]
 pub struct Variable<'data> {
@@ -305,6 +325,8 @@ pub struct Variable<'data> {
     pub ty: Option<TypeRef>,
     /// The kind of the variable.
     pub kind: VariableKind,
+    /// The enclosing block, or the entire owning function when absent.
+    pub scope: Option<Arc<LexicalScope>>,
     /// Possible locations at runtime of the variable.
     ///
     /// Locations are stored in ascending order based on their [`VariableLocationInfo::address`].

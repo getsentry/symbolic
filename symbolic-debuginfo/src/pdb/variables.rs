@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 use std::hash::BuildHasher as _;
 use std::ops::Range;
+use std::sync::Arc;
 
 use hashbrown::{DefaultHashBuilder, HashTable};
 use pdb_addr2line::pdb::{
@@ -13,7 +14,9 @@ use symbolic_common::{CpuFamily, register::Register};
 
 use crate::pdb::type_resolver::TypeResolver;
 use crate::pdb::{PdbDebugInfo, function_stack};
-use crate::{TypeRef, Variable, VariableKind, VariableLocation, VariableLocationInfo};
+use crate::{
+    LexicalScope, TypeRef, Variable, VariableKind, VariableLocation, VariableLocationInfo,
+};
 
 /// A key which identifies a local variable.
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
@@ -49,6 +52,8 @@ pub struct Scope<'scope, 'data> {
     ///
     /// For a function it matches the function's scope.
     bounds: Option<Range<u64>>,
+    /// Lexical nesting restarts at each inline boundary.
+    block_depth: u32,
     /// Frame information from the current frame.
     frame: function_stack::Frame,
     /// Whether [`Self::visit`] expects a range specifier and can attribute it to the latest variable.
@@ -81,6 +86,7 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             type_resolver,
             depth,
             bounds,
+            block_depth: 0,
             frame,
             expect_range_symbol: false,
             locals: Vec::new(),
@@ -92,22 +98,22 @@ impl<'scope, 'data> Scope<'scope, 'data> {
 
     /// Creates a new nested scope derived from the current one.
     pub fn nested(&self, rva: Option<Rva>, size: u64) -> Self {
-        let bounds = rva.map(|start| {
+        let bounds = rva.zip(self.bounds.as_ref()).map(|(start, parent)| {
             let start = u64::from(start.0);
             let mut bounds = start..start + size;
-            if let Some(parent) = &self.bounds {
-                bounds.start = bounds.start.max(parent.start);
-                bounds.end = bounds.end.min(parent.end);
-            }
+            bounds.start = bounds.start.max(parent.start);
+            bounds.end = bounds.end.min(parent.end);
             bounds
         });
-        Self::new(
+        let mut child = Self::new(
             self.debug_info,
             self.type_resolver,
             self.depth + 1,
             bounds,
             self.frame,
-        )
+        );
+        child.block_depth = self.block_depth + 1;
+        child
     }
 
     /// Returns the depth of this [`Scope`].
@@ -126,6 +132,15 @@ impl<'scope, 'data> Scope<'scope, 'data> {
         }
         result.extend(single_vars.into_iter().map(|(var, _)| var));
 
+        if self.block_depth > 0 && !result.is_empty() {
+            let scope = Arc::new(LexicalScope {
+                depth: self.block_depth,
+                ranges: self.bounds.into_iter().filter(|r| !r.is_empty()).collect(),
+            });
+            for var in &mut result {
+                var.scope = Some(scope.clone());
+            }
+        }
         result
     }
 
@@ -149,6 +164,7 @@ impl<'scope, 'data> Scope<'scope, 'data> {
                             true => VariableKind::Parameter,
                             false => VariableKind::Local,
                         },
+                        scope: None,
                         locations: Vec::new(),
                     },
                     local.type_index,
@@ -242,6 +258,7 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             name: var.name().to_string(),
             ty: self.type_resolver.resolve_type(type_index).map(Into::into),
             kind: var.kind(),
+            scope: None,
             locations: Vec::new(),
         };
 

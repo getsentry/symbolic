@@ -1499,3 +1499,23 @@ fn test_cross_language_lto_inlinee_language() -> Result<(), Error> {
 
     Ok(())
 }
+
+#[test]
+fn test_elf_lexical_blocks() -> Result<(), Error> {
+    let data = ByteView::open(fixture("linux/variables/blocks"))?;
+    let object = Object::parse(&data)?;
+    let session = object.debug_session()?;
+    let function = session.functions().next().unwrap()?;
+    let names = |offset| {
+        function
+            .variables_at(function.address + offset)
+            .map(|v| &*v.name)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(0), ["x"]);
+    assert_eq!(names(0x19), ["x", "first"]);
+    assert_eq!(names(0x2c), ["x", "second"]);
+    assert_eq!(names(0x3d), ["x"]);
+    assert!(names(function.size).is_empty());
+    Ok(())
+}

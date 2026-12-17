@@ -769,8 +769,19 @@ pub struct Function<'data> {
     pub inlinees: Vec<Function<'data>>,
     /// Specifies whether this function is inlined.
     pub inline: bool,
-    /// List of local variables and parameters of this function.
+    /// Variables owned by this particular instance, including nested lexical blocks.
+    /// Inline children own their variables independently.
     pub variables: Vec<variable::Variable<'data>>,
+}
+
+impl<'data> Function<'data> {
+    /// Variables in scope in this frame, including those temporarily unavailable.
+    pub fn variables_at(&self, address: u64) -> impl Iterator<Item = &Variable<'data>> {
+        let inside = address >= self.address && address - self.address < self.size;
+        self.variables
+            .iter()
+            .filter(move |var| inside && var.scope.as_ref().is_none_or(|s| s.contains(address)))
+    }
 }
 
 // We need a custom drop implementation to avoid recursing down the inlinees.

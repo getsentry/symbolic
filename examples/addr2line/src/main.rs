@@ -139,7 +139,7 @@ fn resolve(
     }
 
     if found_line && *matches.get_one("variables").unwrap() {
-        for variable in &function.variables {
+        for variable in function.variables_at(addr) {
             let mut locations = variable
                 .locations
                 .iter()

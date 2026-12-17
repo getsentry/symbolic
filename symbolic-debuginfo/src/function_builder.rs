@@ -576,6 +576,7 @@ mod tests {
             name: "value".into(),
             ty: None,
             kind: VariableKind::Local,
+            scope: None,
             locations: vec![VariableLocationInfo {
                 address: 0x10,
                 size: 0x30,
@@ -673,6 +674,7 @@ mod tests {
                     name: "value",
                     ty: None,
                     kind: Local,
+                    scope: None,
                     locations: [
                         VariableLocationInfo {
                             address: 0x10,
@@ -746,6 +748,7 @@ mod tests {
             name: "value".into(),
             ty: None,
             kind: VariableKind::Local,
+            scope: None,
             locations: vec![VariableLocationInfo {
                 address: 0x10,
                 size: 0x40,
@@ -807,6 +810,7 @@ mod tests {
                             name: "value",
                             ty: None,
                             kind: Local,
+                            scope: None,
                             locations: [
                                 VariableLocationInfo {
                                     address: 0x20,
