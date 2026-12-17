@@ -1,14 +1,13 @@
 //! Support for Program Database, the debug companion format on Windows.
 
 use std::borrow::Cow;
-use std::cell::{OnceCell, RefCell};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::io::Cursor;
 use std::sync::Arc;
 
-use elsa::sync::FrozenMap;
 use parking_lot::Mutex;
 use pdb_addr2line::ModuleProvider;
 use pdb_addr2line::pdb::{
@@ -530,7 +529,7 @@ struct PdbStreams<'d> {
     /// ModuleProvider, which is this PdbStreams. This is so that TypeFormatter can cache
     /// CrossModuleImports inside itself, and those have a lifetime dependency on the
     /// ModuleInfo.
-    module_infos: FrozenMap<usize, Box<ModuleInfo<'d>>>,
+    module_infos: elsa::sync::FrozenMap<usize, Box<ModuleInfo<'d>>>,
 }
 
 impl<'d> PdbStreams<'d> {
@@ -562,7 +561,7 @@ impl<'d> PdbStreams<'d> {
             id_info: p.id_information()?,
             srcsrv,
             pdb: pdb.pdb.clone(),
-            module_infos: FrozenMap::new(),
+            module_infos: elsa::sync::FrozenMap::new(),
         })
     }
 }
@@ -604,7 +603,7 @@ struct PdbDebugInfo<'d> {
     srcsrv: Option<SourceServerMappings<'d>>,
     /// Source Server information by file name, as an offset in the string table, to avoid
     /// building and normalizing the path of the file for every line record.
-    srcsrv_by_name: RefCell<HashMap<u32, Option<SourceServerInfo>>>,
+    srcsrv_by_name: elsa::FrozenMap<u32, Box<Option<SourceServerInfo>>>,
 }
 
 impl<'d> PdbDebugInfo<'d> {
@@ -633,7 +632,7 @@ impl<'d> PdbDebugInfo<'d> {
             streams,
             string_table: streams.string_table.as_ref(),
             srcsrv,
-            srcsrv_by_name: RefCell::default(),
+            srcsrv_by_name: elsa::FrozenMap::new(),
             type_formatter: pdb_addr2line::TypeFormatter::new_from_parts(
                 streams,
                 modules,
@@ -700,7 +699,20 @@ impl<'d> PdbDebugInfo<'d> {
             None => "".into(),
         };
 
-        Ok(FileInfo::from_path(file_path.as_bytes()))
+        let mut file = FileInfo::from_path(file_path.as_bytes());
+        if let Some(mappings) = &self.srcsrv {
+            let name = file_info.name.0;
+            let info = self.srcsrv_by_name.get(&name).unwrap_or_else(|| {
+                self.srcsrv_by_name
+                    .insert(name, Box::new(mappings.get_info(&file.path_str())))
+            });
+            if let Some(SourceServerInfo { path, revision }) = info {
+                file.set_srcsrv_path(path.as_bytes());
+                file.set_srcsrv_revision(revision.clone());
+            }
+        }
+
+        Ok(file)
     }
 }
 
@@ -847,25 +859,10 @@ impl<'s> Unit<'s> {
             }
 
             let file_info = program.get_file_info(line_info.file_index)?;
-            let name = file_info.name.0;
-            let mut file = self.debug_info.file_info(file_info)?;
-
-            // Fill in source server information if available
-            if let Some(mappings) = self.debug_info.srcsrv.as_ref() {
-                let mut by_name = self.debug_info.srcsrv_by_name.borrow_mut();
-                let info = by_name
-                    .entry(name)
-                    .or_insert_with(|| mappings.get_info(&file.path_str()));
-                if let Some(SourceServerInfo { path, revision }) = info {
-                    file.set_srcsrv_path(path.as_bytes());
-                    file.set_srcsrv_revision(revision.clone());
-                }
-            }
-
             lines.push(LineInfo {
                 address: rva,
                 size,
-                file,
+                file: self.debug_info.file_info(file_info)?,
                 line: line_info.line_start.into(),
             });
         }
@@ -1183,19 +1180,7 @@ impl<'s> Iterator for PdbFileIterator<'s> {
                 let result = file_result
                     .map_err(|err| err.into())
                     .and_then(|i| self.debug_info.file_info(i))
-                    .map(|mut file| {
-                        // Fill in source server information if available
-                        if let Some(mappings) = &self.debug_info.srcsrv {
-                            let original_path = file.path_str();
-                            let info = mappings.get_info(&original_path);
-                            if let Some(SourceServerInfo { path, revision }) = info {
-                                file.set_srcsrv_path(path.as_bytes());
-                                file.set_srcsrv_revision(revision);
-                            }
-                        }
-
-                        FileEntry::new(Cow::default(), file)
-                    });
+                    .map(|file| FileEntry::new(Cow::default(), file));
 
                 return Some(result);
             }
