@@ -141,8 +141,7 @@ fn resolve(
     if found_line && *matches.get_one("variables").unwrap() {
         for variable in function.variables_at(addr) {
             let mut locations = variable
-                .locations
-                .iter()
+                .locations(function)
                 .take_while(|location| location.address <= addr)
                 .filter(|location| addr - location.address < location.size)
                 .peekable();

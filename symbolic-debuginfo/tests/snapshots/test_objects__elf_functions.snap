@@ -1299,7 +1299,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
           > Member: sa_restorer (offset 144 bytes)
             > Pointer (8 bytes)
               > Unknown
-      0x1f40..0x2062: cfa -208
+      0x1fae..0x2038: cfa -208
 
   > 0x1fae: memset (0xd)
     0x1fae: string3.h:90 (/usr/include/x86_64-linux-gnu/bits)
@@ -11211,7 +11211,6 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
               > Member: ss_size (offset 16 bytes)
                 > TypeDef: size_t
                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
-        0x22f3..0x22fa: cfa -64
 
   > 0x2305: RestoreAlternateStackLocked (0x3d)
     0x2305: exception_handler.cc:160 (../deps/breakpad/src/client/linux/handler)
@@ -11246,7 +11245,6 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
               > Member: ss_size (offset 16 bytes)
                 > TypeDef: size_t
                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
-        0x2305..0x2342: cfa -64
 
     > 0x2307: sys_sigaltstack (0x1d)
       0x2307: linux_syscall_support.h:3533 (../deps/third_party/lss)
@@ -11334,7 +11332,7 @@ expression: "FunctionsDebug::new(&session, &functions[..10])"
               > Member: ss_size (offset 16 bytes)
                 > TypeDef: size_t
                   > Primitive: long unsigned int (UnsignedInt, 8 bytes)
-        0x239f..0x23dd: cfa -64
+        0x23bb..0x23dd: cfa -64
 
     > 0x239f: sys_sigaltstack (0xb)
       0x239f: linux_syscall_support.h:3533 (../deps/third_party/lss)

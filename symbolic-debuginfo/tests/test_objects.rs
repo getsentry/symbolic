@@ -124,7 +124,7 @@ impl fmt::Debug for FunctionsDebug<'_, '_> {
                     )?;
                 }
 
-                for location in &variable.locations {
+                for location in variable.locations(function) {
                     match location.location {
                         VariableLocation::Register { register } => writeln!(
                             f,
@@ -1517,5 +1517,13 @@ fn test_elf_lexical_blocks() -> Result<(), Error> {
     assert_eq!(names(0x2c), ["x", "second"]);
     assert_eq!(names(0x3d), ["x"]);
     assert!(names(function.size).is_empty());
+    let first = &function.variables[1];
+    assert!(matches!(
+        first.locations,
+        symbolic_debuginfo::VariableLocations::Scope(_)
+    ));
+    let location = first.locations(&function).next().unwrap();
+    assert_eq!(location.address, function.address + 0x19);
+    assert_eq!(location.size, 0x13);
     Ok(())
 }

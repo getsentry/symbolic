@@ -4,7 +4,7 @@
 use std::{cmp::Reverse, collections::BinaryHeap, fmt};
 
 use crate::{
-    Variable,
+    Variable, VariableLocations,
     base::{FileInfo, Function, LineInfo},
 };
 use indexmap::IndexSet;
@@ -514,7 +514,10 @@ fn ensure_proper_nesting(
 
         // Clip inlinee variable to the new range.
         inlinee.variables.retain_mut(|variable| {
-            variable.locations.retain_mut(|location| {
+            let VariableLocations::Ranges(locations) = &mut variable.locations else {
+                return true;
+            };
+            locations.retain_mut(|location| {
                 let location_end = location.address.saturating_add(location.size);
                 let location_end = location_end.min(end_address);
                 location.address = location.address.max(start_address);
@@ -525,7 +528,7 @@ fn ensure_proper_nesting(
                 true
             });
 
-            !variable.locations.is_empty()
+            !locations.is_empty()
         });
 
         result.push(inlinee);
@@ -577,13 +580,13 @@ mod tests {
             ty: None,
             kind: VariableKind::Local,
             scope: None,
-            locations: vec![VariableLocationInfo {
+            locations: VariableLocations::Ranges(vec![VariableLocationInfo {
                 address: 0x10,
                 size: 0x30,
                 location: VariableLocation::Register {
                     register: Register::Amd64(Amd64Register::Rax),
                 },
-            }],
+            }]),
         });
         builder.add_inlinee(FunctionBuilderInlinee {
             depth: 0,
@@ -675,17 +678,19 @@ mod tests {
                     ty: None,
                     kind: Local,
                     scope: None,
-                    locations: [
-                        VariableLocationInfo {
-                            address: 0x10,
-                            size: 0x30,
-                            location: Register {
-                                register: Amd64(
-                                    Rax,
-                                ),
+                    locations: Ranges(
+                        [
+                            VariableLocationInfo {
+                                address: 0x10,
+                                size: 0x30,
+                                location: Register {
+                                    register: Amd64(
+                                        Rax,
+                                    ),
+                                },
                             },
-                        },
-                    ],
+                        ],
+                    ),
                 },
             ],
         }
@@ -749,13 +754,13 @@ mod tests {
             ty: None,
             kind: VariableKind::Local,
             scope: None,
-            locations: vec![VariableLocationInfo {
+            locations: VariableLocations::Ranges(vec![VariableLocationInfo {
                 address: 0x10,
                 size: 0x40,
                 location: VariableLocation::Register {
                     register: Register::Amd64(Amd64Register::Rax),
                 },
-            }],
+            }]),
         };
 
         let mut builder = FunctionBuilder::new(Name::from("outer"), &[], 0x10, 0x40);
@@ -811,17 +816,19 @@ mod tests {
                             ty: None,
                             kind: Local,
                             scope: None,
-                            locations: [
-                                VariableLocationInfo {
-                                    address: 0x20,
-                                    size: 0x10,
-                                    location: Register {
-                                        register: Amd64(
-                                            Rax,
-                                        ),
+                            locations: Ranges(
+                                [
+                                    VariableLocationInfo {
+                                        address: 0x20,
+                                        size: 0x10,
+                                        location: Register {
+                                            register: Amd64(
+                                                Rax,
+                                            ),
+                                        },
                                     },
-                                },
-                            ],
+                                ],
+                            ),
                         },
                     ],
                 },

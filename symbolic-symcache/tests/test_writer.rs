@@ -369,10 +369,10 @@ fn test_variable_cache_size() -> Result<(), Error> {
     writeln!(&mut s, "with variables: {with_vars:.2} KiB")?;
     writeln!(&mut s, "variables     : {delta:.2} KiB ({perc:.2}%)")?;
 
-    insta::assert_snapshot!(s, @"
+    insta::assert_snapshot!(s, @r"
     no variables  : 219.95 KiB
-    with variables: 489.77 KiB
-    variables     : 269.82 KiB (55.09%)
+    with variables: 488.49 KiB
+    variables     : 268.54 KiB (54.97%)
     ");
 
     Ok(())

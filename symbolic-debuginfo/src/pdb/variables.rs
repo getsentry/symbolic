@@ -16,6 +16,7 @@ use crate::pdb::type_resolver::TypeResolver;
 use crate::pdb::{PdbDebugInfo, function_stack};
 use crate::{
     LexicalScope, TypeRef, Variable, VariableKind, VariableLocation, VariableLocationInfo,
+    VariableLocations,
 };
 
 /// A key which identifies a local variable.
@@ -128,7 +129,9 @@ impl<'scope, 'data> Scope<'scope, 'data> {
 
         let mut result = std::mem::take(&mut self.locals);
         for local in &mut result {
-            local.locations.sort_by_key(|location| location.address);
+            if let VariableLocations::Ranges(ranges) = &mut local.locations {
+                ranges.sort_by_key(|location| location.address);
+            }
         }
         result.extend(single_vars.into_iter().map(|(var, _)| var));
 
@@ -165,7 +168,7 @@ impl<'scope, 'data> Scope<'scope, 'data> {
                             false => VariableKind::Local,
                         },
                         scope: None,
-                        locations: Vec::new(),
+                        locations: VariableLocations::Ranges(Vec::new()),
                     },
                     local.type_index,
                 );
@@ -228,11 +231,32 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             return;
         };
 
+        let range = symbol.range();
+        if bounds.is_empty() {
+            return;
+        }
+        if range.is_none()
+            && matches!(&local.locations, VariableLocations::Ranges(v) if v.is_empty())
+        {
+            local.locations = VariableLocations::Scope(location);
+            return;
+        }
+        // A second def-range may describe another copy of the same value.
+        if let VariableLocations::Scope(previous) = &local.locations {
+            local.locations = VariableLocations::Ranges(vec![VariableLocationInfo {
+                address: bounds.start,
+                size: bounds.end - bounds.start,
+                location: previous.clone(),
+            }]);
+        }
+        let VariableLocations::Ranges(locations) = &mut local.locations else {
+            unreachable!()
+        };
         let mut add_location = |range: Range<u64>| {
             let start = range.start.max(bounds.start);
             let end = range.end.min(bounds.end);
             if start < end {
-                local.locations.push(VariableLocationInfo {
+                locations.push(VariableLocationInfo {
                     address: start,
                     size: end - start,
                     location: location.clone(),
@@ -240,7 +264,7 @@ impl<'scope, 'data> Scope<'scope, 'data> {
             }
         };
 
-        match symbol.range() {
+        match range {
             Some(r) => LiveRanges::mapped(r, &self.debug_info.address_map).for_each(add_location),
             None => add_location(bounds.clone()),
         }
@@ -254,12 +278,18 @@ impl<'scope, 'data> Scope<'scope, 'data> {
         self.expect_range_symbol = false;
 
         let type_index = var.type_index();
-        let mut variable = Variable {
+        let Some(location) = var.location(self.debug_info.cpu) else {
+            return;
+        };
+        if self.bounds.as_ref().is_none_or(Range::is_empty) {
+            return;
+        }
+        let variable = Variable {
             name: var.name().to_string(),
             ty: self.type_resolver.resolve_type(type_index).map(Into::into),
             kind: var.kind(),
             scope: None,
-            locations: Vec::new(),
+            locations: VariableLocations::Scope(location),
         };
 
         // Check if there is an already higher quality variable collected.
@@ -268,19 +298,6 @@ impl<'scope, 'data> Scope<'scope, 'data> {
         // check early before storing the local.
         if self.has_local(LocalKey::new(&variable, type_index)) {
             return;
-        }
-
-        let location = self.bounds.as_ref().and_then(|bounds| {
-            Some(VariableLocationInfo {
-                address: bounds.start,
-                size: bounds.end.checked_sub(bounds.start).filter(|s| *s > 0)?,
-                location: var.location(self.debug_info.cpu)?,
-            })
-        });
-
-        match location {
-            Some(location) => variable.locations.push(location),
-            None => return,
         }
 
         self.single_record_variables.push((variable, type_index));

@@ -327,13 +327,51 @@ pub struct Variable<'data> {
     pub kind: VariableKind,
     /// The enclosing block, or the entire owning function when absent.
     pub scope: Option<Arc<LexicalScope>>,
-    /// Possible locations at runtime of the variable.
-    ///
-    /// Locations are stored in ascending order based on their [`VariableLocationInfo::address`].
-    ///
-    /// There may be multiple overlapping locations for the same pc range, if the variable
-    /// can be sourced from multiple locations.
-    pub locations: Vec<VariableLocationInfo>,
+    /// Where this variable can be recovered.
+    pub locations: VariableLocations,
+}
+
+/// Describes either a single expression or a PC-dependent location list.
+#[derive(Debug, Clone)]
+pub enum VariableLocations {
+    /// The same location throughout the owning block, including disjoint ranges.
+    Scope(VariableLocation),
+    /// Ordered by address. Overlapping ranges can provide multiple locations at one PC.
+    Ranges(Vec<VariableLocationInfo>),
+}
+
+impl Variable<'_> {
+    /// Iterate concrete ranges without allocating a location list for a scope expression.
+    pub fn locations(
+        &self,
+        function: &super::Function<'_>,
+    ) -> impl Iterator<Item = VariableLocationInfo> {
+        let bounds = function.address..function.end_address();
+        let (whole, ranges) = match &self.locations {
+            VariableLocations::Scope(location) => (Some(location), &[][..]),
+            VariableLocations::Ranges(ranges) => (None, ranges.as_slice()),
+        };
+        let scope = self.scope.as_deref();
+        let blocks = scope
+            .into_iter()
+            .flat_map(|s| s.ranges.iter().cloned())
+            .chain(scope.is_none().then_some(bounds.clone()));
+        whole
+            .into_iter()
+            .flat_map(move |location| {
+                let bounds = bounds.clone();
+                blocks.clone().filter_map(move |r| {
+                    let start = r.start.max(bounds.start);
+                    let end = r.end.min(bounds.end);
+                    (start < end).then(|| VariableLocationInfo {
+                        address: start,
+                        size: end - start,
+                        location: location.clone(),
+                    })
+                })
+            })
+            .chain(ranges.iter().cloned())
+    }
 }
 
 /// The variable kind.

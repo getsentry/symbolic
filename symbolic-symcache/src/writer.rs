@@ -515,7 +515,7 @@ impl<'a> SymCacheConverter<'a> {
 
         for variable in &function.variables {
             let location_idx = self.variable_locations.len();
-            for location in &variable.locations {
+            for location in variable.locations(function) {
                 // If the end address fits into a `u32` its components also fit.
                 if location
                     .address

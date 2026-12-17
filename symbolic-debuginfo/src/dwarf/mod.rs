@@ -1504,35 +1504,31 @@ impl<'d, 'a> DwarfUnit<'d, 'a> {
         variable: &ParsedVariable<'d>,
         range: Range,
     ) -> Option<Variable<'d>> {
-        let mut locations = match &variable.locations {
-            Locations::Single(location) => vec![VariableLocationInfo {
-                address: offset(range.begin, self.inner.info.address_offset),
-                size: range.end - range.begin,
-                location: location.clone(),
-            }],
-            Locations::Many(locations) => locations
-                .iter()
-                .take_while(|(lr, _)| lr.begin < range.end)
-                // Make sure the ranges overlap
-                .filter(|(lr, _)| range.begin < lr.end)
-                // Trim location range to parent range, technically not necessary, but makes
-                // everything a bit nicer to look at and deal with.
-                .map(|(lr, location)| {
-                    let address = lr.begin.max(range.begin);
-                    VariableLocationInfo {
-                        address: offset(address, self.inner.info.address_offset),
-                        size: lr.end.min(range.end) - address,
-                        location: location.clone(),
-                    }
-                })
-                .collect(),
+        let locations = match &variable.locations {
+            Locations::Single(location) => VariableLocations::Scope(location.clone()),
+            Locations::Many(locations) => {
+                let locations: Vec<_> = locations
+                    .iter()
+                    .take_while(|(lr, _)| lr.begin < range.end)
+                    // Make sure the ranges overlap
+                    .filter(|(lr, _)| range.begin < lr.end)
+                    // Trim location range to parent range, technically not necessary, but makes
+                    // everything a bit nicer to look at and deal with.
+                    .map(|(lr, location)| {
+                        let address = lr.begin.max(range.begin);
+                        VariableLocationInfo {
+                            address: offset(address, self.inner.info.address_offset),
+                            size: lr.end.min(range.end) - address,
+                            location: location.clone(),
+                        }
+                    })
+                    .collect();
+                if locations.is_empty() {
+                    return None;
+                }
+                VariableLocations::Ranges(locations)
+            }
         };
-
-        if locations.is_empty() {
-            return None;
-        }
-
-        locations.sort_unstable_by_key(|location| location.address);
         Some(Variable {
             scope: variable.scope.clone(),
             name: variable.name.clone(),
