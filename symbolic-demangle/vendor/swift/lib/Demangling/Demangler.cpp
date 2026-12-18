@@ -1625,17 +1625,6 @@ static Node *setParentForOpaqueReturnTypeNodes(Demangler &D, Node *parent,
   // avoids the traversal of the sub-tree and remangling which both can be
   // expensive.
   return parent;
-
-  std::string parentID;
-  setParentForOpaqueReturnTypeNodesImpl(D, *visitedNode, [&] {
-    if (!parentID.empty())
-      return StringRef(parentID);
-    const auto mangleResult = mangleNode(parent, Flavor);
-    assert(mangleResult.isSuccess());
-    parentID = mangleResult.result();
-    return StringRef(parentID);
-  });
-  return parent;
 }
 
 NodePointer Demangler::demanglePlainFunction() {
