@@ -62,9 +62,6 @@ use crate::js::{
 };
 use crate::{ParseObjectOptions, Type, TypeRef};
 
-/// Magic bytes of a source bundle. They are prepended to the ZIP file.
-static BUNDLE_MAGIC: [u8; 4] = *b"SYSB";
-
 /// Version of the bundle and manifest format.
 static BUNDLE_VERSION: u32 = 2;
 
@@ -552,7 +549,7 @@ impl SourceBundleHeader {
 impl Default for SourceBundleHeader {
     fn default() -> Self {
         SourceBundleHeader {
-            magic: BUNDLE_MAGIC,
+            magic: symbolic_debuginfo_common::sourcebundle::SOURCE_BUNDLE_MAGIC,
             version: BUNDLE_VERSION,
         }
     }
@@ -648,8 +645,8 @@ impl fmt::Debug for SourceBundle<'_> {
 
 impl<'data> SourceBundle<'data> {
     /// Tests whether the buffer could contain a `SourceBundle`.
-    pub fn test(bytes: &[u8]) -> bool {
-        bytes.starts_with(&BUNDLE_MAGIC)
+    pub fn test(data: &[u8]) -> bool {
+        symbolic_debuginfo_common::sourcebundle::test(data)
     }
 
     /// Tries to parse a `SourceBundle` from the given slice, with default options.

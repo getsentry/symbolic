@@ -146,47 +146,10 @@ pub struct ParseObjectOptions {
 /// If `archive` is set to `true`, multi architecture objects will be allowed. Otherwise, only
 /// single-arch objects are checked.
 pub fn peek(data: &[u8], archive: bool) -> FileFormat {
-    if data.len() < 16 {
-        return FileFormat::Unknown;
-    }
-
-    if ElfObject::test(data) {
-        FileFormat::Elf
-    } else if PeObject::test(data) {
-        FileFormat::Pe
-    } else if PdbObject::test(data) {
-        FileFormat::Pdb
-    } else if SourceBundle::test(data) {
-        FileFormat::SourceBundle
-    } else if BreakpadObject::test(data) {
-        FileFormat::Breakpad
-    } else if WasmObject::test(data) {
-        FileFormat::Wasm
-    } else if PortablePdbObject::test(data) {
-        FileFormat::PortablePdb
+    if archive {
+        Archive::peek(data)
     } else {
-        let magic = goblin::mach::parse_magic_and_ctx(data, 0).map(|(magic, _)| magic);
-
-        match magic {
-            Ok(goblin::mach::fat::FAT_MAGIC) => {
-                use scroll::Pread;
-                if data.pread_with::<u32>(4, scroll::BE).is_ok()
-                    && archive
-                    && MachArchive::test(data)
-                {
-                    FileFormat::MachO
-                } else {
-                    FileFormat::Unknown
-                }
-            }
-            Ok(
-                goblin::mach::header::MH_CIGAM_64
-                | goblin::mach::header::MH_CIGAM
-                | goblin::mach::header::MH_MAGIC_64
-                | goblin::mach::header::MH_MAGIC,
-            ) => FileFormat::MachO,
-            _ => FileFormat::Unknown,
-        }
+        Object::peek(data)
     }
 }
 
@@ -220,7 +183,7 @@ impl<'data> Object<'data> {
 
     /// Tries to infer the object type from the start of the given buffer.
     pub fn peek(data: &[u8]) -> FileFormat {
-        peek(data, false)
+        symbolic_debuginfo_common::peek_object(data)
     }
 
     /// Tries to parse a supported object from the given slice, with default options.
@@ -707,7 +670,7 @@ impl<'d> Archive<'d> {
 
     /// Tries to infer the object archive type from the start of the given buffer.
     pub fn peek(data: &[u8]) -> FileFormat {
-        peek(data, true)
+        symbolic_debuginfo_common::peek_archive(data)
     }
 
     /// Tries to parse a generic archive from the given slice, with default options.

@@ -192,10 +192,7 @@ impl<'data> PortablePdb<'data> {
     /// Checks whether the provided buffer could potentially be a Portable PDB file,
     /// without fully parsing it.
     pub fn peek(buf: &[u8]) -> bool {
-        if let Some((header, _)) = raw::Header::ref_from_prefix(buf) {
-            return header.signature == raw::METADATA_SIGNATURE;
-        }
-        false
+        symbolic_debuginfo_common::ppdb::test(buf)
     }
 
     /// Parses the provided buffer into a Portable PDB file.

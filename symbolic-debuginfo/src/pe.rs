@@ -73,11 +73,7 @@ pub struct PeObject<'data> {
 impl<'data> PeObject<'data> {
     /// Tests whether the buffer could contain an PE object.
     pub fn test(data: &[u8]) -> bool {
-        matches!(
-            data.get(0..2)
-                .and_then(|data| data.pread_with::<u16>(0, LE).ok()),
-            Some(pe::header::DOS_MAGIC)
-        )
+        symbolic_debuginfo_common::pe::test(data)
     }
 
     /// The container file format, which is always `FileFormat::Pe`.

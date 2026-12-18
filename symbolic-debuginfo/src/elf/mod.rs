@@ -74,8 +74,7 @@ pub struct ElfObject<'data> {
 impl<'data> ElfObject<'data> {
     /// Tests whether the buffer could contain an ELF object.
     pub fn test(data: &[u8]) -> bool {
-        data.get(0..elf::header::SELFMAG)
-            .is_some_and(|data| data == elf::header::ELFMAG)
+        symbolic_debuginfo_common::elf::test(data)
     }
 
     /// Tries to parse an ELF object from the given slice.

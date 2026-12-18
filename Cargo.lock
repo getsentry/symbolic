@@ -2553,6 +2553,7 @@ dependencies = [
  "sourcemap",
  "srcsrv",
  "symbolic-common",
+ "symbolic-debuginfo-common",
  "symbolic-ppdb",
  "symbolic-testutils",
  "tempfile",
@@ -2560,6 +2561,22 @@ dependencies = [
  "wasmparser",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "symbolic-debuginfo-common"
+version = "14.0.0-alpha.8"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "symbolic-debuginfo-inspect"
+version = "14.0.0-alpha.8"
+dependencies = [
+ "symbolic-common",
+ "symbolic-debuginfo-common",
 ]
 
 [[package]]
@@ -2598,6 +2615,7 @@ dependencies = [
  "serde_json",
  "symbolic-common",
  "symbolic-debuginfo",
+ "symbolic-debuginfo-common",
  "symbolic-testutils",
  "thiserror",
  "uuid",
