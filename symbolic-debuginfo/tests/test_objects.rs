@@ -827,6 +827,21 @@ fn test_elf_compressed_shf() {
 }
 
 #[test]
+fn test_mach_peek() {
+    use symbolic_debuginfo::{Archive, FileFormat, peek};
+
+    let fat = b"\xca\xfe\xba\xbe\0\0\0\x02\0\0\0\0\0\0\0\0";
+    assert_eq!(Archive::peek(fat), FileFormat::MachO);
+    assert_eq!(Object::peek(fat), FileFormat::Unknown);
+    assert_eq!(peek(fat, true), FileFormat::MachO);
+    assert_eq!(peek(fat, false), FileFormat::Unknown);
+
+    let thin = b"\xcf\xfa\xed\xfe\0\0\0\0\0\0\0\0\0\0\0\0";
+    assert_eq!(Archive::peek(thin), FileFormat::MachO);
+    assert_eq!(Object::peek(thin), FileFormat::MachO);
+}
+
+#[test]
 fn test_mach_executable() -> Result<(), Error> {
     let view = ByteView::open(fixture("macos/crash"))?;
     let object = Object::parse(&view)?;

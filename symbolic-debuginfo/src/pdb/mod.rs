@@ -38,8 +38,6 @@ mod variables;
 
 type Pdb<'data> = pdb::PDB<'data, Cursor<&'data [u8]>>;
 
-const MAGIC_BIG: &[u8] = b"Microsoft C/C++ MSF 7.00\r\n\x1a\x44\x53\x00\x00\x00";
-
 // Used for CFI, remove once abstraction is complete
 #[doc(hidden)]
 pub use pdb_addr2line::pdb;
@@ -169,9 +167,7 @@ unsafe impl Sync for PdbObject<'_> {}
 impl<'data> PdbObject<'data> {
     /// Tests whether the buffer could contain an PDB object.
     pub fn test(data: &[u8]) -> bool {
-        // NB: "Microsoft C/C++ program database 2.00" is not supported by the pdb crate, so there
-        // is no point in pretending we could read it.
-        data.starts_with(MAGIC_BIG)
+        symbolic_debuginfo_common::pdb::test(data)
     }
 
     /// Tries to parse a PDB object from the given slice.

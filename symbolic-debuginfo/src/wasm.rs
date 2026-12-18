@@ -43,7 +43,7 @@ pub struct WasmObject<'data> {
 impl<'data> WasmObject<'data> {
     /// Tests whether the buffer could contain a WASM object.
     pub fn test(data: &[u8]) -> bool {
-        data.starts_with(b"\x00asm")
+        symbolic_debuginfo_common::wasm::test(data)
     }
 
     /// The container file format, which currently is always `FileFormat::Wasm`.

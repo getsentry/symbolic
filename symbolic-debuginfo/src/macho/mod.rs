@@ -10,6 +10,7 @@ use smallvec::SmallVec;
 use thiserror::Error;
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId, Uuid};
+use symbolic_debuginfo_common::macho;
 
 use crate::ParseObjectOptions;
 use crate::base::*;
@@ -67,7 +68,7 @@ pub struct MachObject<'d> {
 impl<'d> MachObject<'d> {
     /// Tests whether the buffer could contain a MachO object.
     pub fn test(data: &[u8]) -> bool {
-        matches!(MachArchive::is_fat(data), Some(false))
+        macho::test(data, false)
     }
 
     /// Tries to parse a MachO from the given slice.
@@ -674,7 +675,7 @@ pub struct FatMachO<'d> {
 impl<'d> FatMachO<'d> {
     /// Tests whether the buffer could contain an ELF object.
     pub fn test(data: &[u8]) -> bool {
-        matches!(MachArchive::is_fat(data), Some(true))
+        matches!(macho::is_fat(data), Some(true))
     }
 
     /// Tries to parse a fat MachO container from the given slice.
@@ -785,38 +786,7 @@ pub struct MachArchive<'d>(MachArchiveInner<'d>);
 impl<'d> MachArchive<'d> {
     /// Tests whether the buffer contains either a Mach Object or a Fat Mach Object.
     pub fn test(data: &[u8]) -> bool {
-        Self::is_fat(data).is_some()
-    }
-
-    /// Determines if the binary content is a macho object, and whether or not it is fat
-    fn is_fat(data: &[u8]) -> Option<bool> {
-        let (magic, _maybe_ctx) = goblin::mach::parse_magic_and_ctx(data, 0).ok()?;
-        match magic {
-            goblin::mach::fat::FAT_MAGIC => {
-                use scroll::Pread;
-                // so this is kind of stupid but java class files share the same cutesy magic
-                // as a macho fat file (CAFEBABE).  This means that we often claim that a java
-                // class file is actually a macho binary but it's not.  The next 32 bits encode
-                // the number of embedded architectures in a fat mach.  In case of a JAR file
-                // we have 2 bytes for minor version and 2 bytes for major version of the class
-                // file format.
-                //
-                // The internet suggests the first public version of Java had the class version
-                // 45.  Thus the logic applied here is that if the number is >= 45 we're more
-                // likely to have a java class file than a macho file with 45 architectures
-                // which should be very rare.
-                //
-                // https://docs.oracle.com/javase/specs/jvms/se6/html/ClassFile.doc.html
-                let narches = data.pread_with::<u32>(4, scroll::BE).ok()?;
-
-                if narches < 45 { Some(true) } else { None }
-            }
-            goblin::mach::header::MH_CIGAM_64
-            | goblin::mach::header::MH_CIGAM
-            | goblin::mach::header::MH_MAGIC_64
-            | goblin::mach::header::MH_MAGIC => Some(false),
-            _ => None,
-        }
+        macho::test(data, true)
     }
 
     /// Tries to parse a Mach archive from the given slice, with default options.
@@ -826,7 +796,7 @@ impl<'d> MachArchive<'d> {
 
     /// Tries to parse a Mach archive from the given slice.
     pub fn parse_with_opts(data: &'d [u8], opts: ParseObjectOptions) -> Result<Self, MachError> {
-        Ok(Self(match Self::is_fat(data) {
+        Ok(Self(match macho::is_fat(data) {
             Some(true) => MachArchiveInner::Archive(FatMachO::parse_with_opts(data, opts)?),
             // Fall back to mach parsing to receive a meaningful error message from goblin
             _ => MachArchiveInner::Single(MonoArchive::new(data, opts)),

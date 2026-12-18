@@ -2,8 +2,7 @@ use std::fmt;
 
 use watto::Pod;
 
-/// Signature for physical metadata as specified by ECMA-335.
-pub const METADATA_SIGNATURE: u32 = 0x424A_5342;
+pub use symbolic_debuginfo_common::ppdb::METADATA_SIGNATURE;
 
 /// First part of the metadata header, as specified in the ECMA-335 spec, II.24.2.1.
 ///

@@ -1,0 +1,21 @@
+[package]
+name = "symbolic-debuginfo-inspect"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+documentation = "https://docs.rs/symbolic-debuginfo-inspect"
+repository.workspace = true
+publish = false
+description = "Lazy inspection of debug information files using random access readers."
+edition.workspace = true
+rust-version.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+symbolic-common = { version = "14.0.0-alpha.8", path = "../symbolic-common" }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.8", path = "../symbolic-debuginfo-common" }
+
+[lints]
+workspace = true

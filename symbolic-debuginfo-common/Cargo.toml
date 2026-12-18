@@ -1,0 +1,22 @@
+[package]
+name = "symbolic-debuginfo-common"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+documentation = "https://docs.rs/symbolic-debuginfo-common"
+repository.workspace = true
+description = "Shared object file types and format detection for symbolic."
+edition.workspace = true
+rust-version.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[dependencies]
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true
