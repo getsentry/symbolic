@@ -51,6 +51,7 @@ wasm-bindgen \
   --out-name symbolic \
   --out-dir "$NPM_DIR" \
   --omit-default-module-path \
+  --experimental-reset-state-function \
   "$WASM_IN"
 
 BG_WASM="$NPM_DIR/symbolic_bg.wasm"
