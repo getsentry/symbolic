@@ -69,6 +69,10 @@ closeSync(fd);
 console.log(info?.debugId, info?.arch);
 ```
 
+It also exports `normalizeDebugId(id)`, which returns symbolic's canonical form
+of a debug ID (for example `3249D99D0C4049318610F4E4FB0B69361` becomes
+`3249d99d-0c40-4931-8610-f4e4fb0b6936-1`) and throws for invalid IDs.
+
 ## Notes
 
 - zstd-compressed ELF debug sections are decompressed with the pure-Rust

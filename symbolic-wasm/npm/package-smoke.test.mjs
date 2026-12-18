@@ -159,3 +159,14 @@ test("probeObject reads PDB metadata through a read callback", () => {
     closeSync(fd);
   }
 });
+
+test("normalizeDebugId returns symbolic's canonical form", () => {
+  const canonical = "3249d99d-0c40-4931-8610-f4e4fb0b6936-1";
+  assert.equal(probe.normalizeDebugId("3249D99D0C4049318610F4E4FB0B69361"), canonical);
+  assert.equal(probe.normalizeDebugId("3249D99D-0C40-4931-8610-F4E4FB0B6936-1"), canonical);
+  assert.equal(
+    probe.normalizeDebugId("3249d99d-0c40-4931-8610-f4e4fb0b6936"),
+    "3249d99d-0c40-4931-8610-f4e4fb0b6936",
+  );
+  assert.throws(() => probe.normalizeDebugId("not-a-debug-id"), /invalid debug ID/);
+});

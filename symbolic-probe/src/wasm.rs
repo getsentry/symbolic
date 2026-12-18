@@ -4,6 +4,7 @@ use std::error::Error;
 use std::fmt;
 use std::io::{self, Read, Seek, SeekFrom};
 
+use symbolic_common::DebugId;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
@@ -171,4 +172,15 @@ pub fn probe_object(read: js_sys::Function, size: f64) -> Result<Option<JsObject
             Err(JsError::new(&message))
         }
     }
+}
+
+/// Returns the canonical form of a debug ID, as symbolic and Sentry write it.
+///
+/// Accepts every form symbolic parses, such as hyphenated or bare UUIDs with an optional
+/// appendix, and Breakpad IDs. Throws if `id` is not a valid debug ID.
+#[wasm_bindgen(js_name = normalizeDebugId)]
+pub fn normalize_debug_id(id: &str) -> Result<String, JsError> {
+    id.parse::<DebugId>()
+        .map(|id| id.to_string())
+        .map_err(|_| JsError::new(&format!("invalid debug ID: {id}")))
 }
