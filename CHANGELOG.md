@@ -5,7 +5,7 @@
 **Features**
 
 - Add `FileInfo::name_bytes` and `FileInfo::dir_bytes`, which return the raw bytes of the file name and directory without UTF-8 validation. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
-- Export `__wbg_reset_state` from `@sentry/symbolic`, which replaces the WASM instance after a trap so later calls work again. ([#PR](https://github.com/getsentry/symbolic/pull/PR))
+- Export `__wbg_reset_state` from `@sentry/symbolic`, which replaces the WASM instance after a trap so later calls work again. ([#1251](https://github.com/getsentry/symbolic/pull/1251))
 
 **Performance**
 
