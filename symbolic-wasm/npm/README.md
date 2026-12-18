@@ -43,6 +43,34 @@ console.log(parse_debug_file(bytes));
 - `peek_format(data: Uint8Array): string` — detect the format without a full
   parse.
 
+## Recovering from a trap
+
+A WebAssembly trap, such as `RuntimeError: unreachable` when an allocation
+fails, can leave the module's state inconsistent, so later calls fail too.
+Call `__wbg_reset_state()` after catching one: it replaces the instance with a
+fresh one from the same compiled module. Free every object before the reset.
+Afterwards, their methods throw, but `free()` still calls into the new
+instance with a pointer from the old one and can corrupt its memory.
+
+```js
+import { __wbg_reset_state, Archive } from "@sentry/symbolic";
+
+let trapped = false;
+const archive = new Archive(bytes);
+try {
+  archive.objects();
+} catch (err) {
+  trapped = err instanceof WebAssembly.RuntimeError;
+  throw err;
+} finally {
+  try {
+    archive.free();
+  } finally {
+    if (trapped) __wbg_reset_state();
+  }
+}
+```
+
 ## Notes
 
 - zstd-compressed ELF debug sections are decompressed with the pure-Rust
