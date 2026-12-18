@@ -2567,16 +2567,22 @@ dependencies = [
 name = "symbolic-debuginfo-common"
 version = "14.0.0-alpha.8"
 dependencies = [
+ "goblin",
  "serde",
  "serde_json",
+ "symbolic-common",
 ]
 
 [[package]]
 name = "symbolic-debuginfo-inspect"
 version = "14.0.0-alpha.8"
 dependencies = [
+ "goblin",
+ "scroll 0.13.0",
  "symbolic-common",
+ "symbolic-debuginfo",
  "symbolic-debuginfo-common",
+ "symbolic-testutils",
 ]
 
 [[package]]

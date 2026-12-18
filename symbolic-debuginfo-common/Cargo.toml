@@ -12,7 +12,12 @@ rust-version.workspace = true
 [package.metadata.docs.rs]
 all-features = true
 
+[features]
+macho = ["dep:goblin", "dep:symbolic-common"]
+
 [dependencies]
+goblin = { workspace = true, optional = true, features = ["mach32", "mach64", "std"] }
+symbolic-common = { version = "14.0.0-alpha.8", path = "../symbolic-common", optional = true }
 serde = { workspace = true }
 
 [dev-dependencies]

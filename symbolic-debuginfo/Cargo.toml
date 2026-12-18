@@ -44,6 +44,7 @@ elf = [
 ]
 # Mach-o processing
 macho = [
+    "symbolic-debuginfo-common/macho",
     "dwarf",
     "elementtree",
     "goblin/mach32",
