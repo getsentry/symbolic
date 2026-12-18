@@ -14,8 +14,14 @@ rust-version.workspace = true
 all-features = true
 
 [dependencies]
+goblin = { workspace = true, features = ["mach32", "mach64", "std"] }
+scroll = { workspace = true }
 symbolic-common = { version = "14.0.0-alpha.8", path = "../symbolic-common" }
-symbolic-debuginfo-common = { version = "=14.0.0-alpha.8", path = "../symbolic-debuginfo-common" }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.8", path = "../symbolic-debuginfo-common", features = ["macho"] }
+
+[dev-dependencies]
+symbolic-debuginfo = { path = "../symbolic-debuginfo" }
+symbolic-testutils = { path = "../symbolic-testutils" }
 
 [lints]
 workspace = true

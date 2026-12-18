@@ -1,5 +1,10 @@
 //! Support for Mach Objects, used on macOS and iOS.
 
+#[cfg(feature = "macho")]
+mod metadata;
+#[cfg(feature = "macho")]
+pub use metadata::*;
+
 /// Tests whether the buffer contains either a Mach Object or a Fat Mach Object.
 /// Fat Mach-O files are accepted only when `archive` is set.
 pub fn test(data: &[u8], archive: bool) -> bool {
@@ -24,7 +29,7 @@ pub fn is_fat(data: &[u8]) -> Option<bool> {
             //
             // https://docs.oracle.com/javase/specs/jvms/se6/html/ClassFile.doc.html
             let count = u32::from_be_bytes(*data[4..].first_chunk()?);
-            (count < 45).then_some(true)
+            (count <= 44).then_some(true)
         }
         0xfeed_face | 0xcefa_edfe | 0xfeed_facf | 0xcffa_edfe => Some(false),
         _ => None,
@@ -37,7 +42,7 @@ mod tests {
     use crate::{FileFormat, peek_archive, peek_object};
 
     #[test]
-    fn fat_macho_and_java_class() {
+    fn test_fat_macho_and_java_class() {
         let mut header = [0; 16];
         header[..4].copy_from_slice(b"\xca\xfe\xba\xbe");
         assert_eq!(is_fat(&header[..7]), None);
