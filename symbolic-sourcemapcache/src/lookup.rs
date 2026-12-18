@@ -60,8 +60,36 @@ impl<'data> SourceLocation<'data> {
 
     /// The source of the file this location belongs to.
     pub fn file_source(&self) -> Option<&'data str> {
-        self.file.and_then(|file| file.source)
+        self.file.and_then(|file| file.source())
     }
+}
+
+/// Returns the bytes of the string at `offset` in a `watto::StringTable` buffer, without a UTF-8
+/// check.
+///
+/// A string is an unsigned LEB128 length, then that many bytes. `watto` only exposes a read that
+/// checks the whole string as UTF-8. For an embedded source, that check costs time in proportion
+/// to the file size on every lookup. [`File`] checks only the part that a caller asks for.
+fn read_string_bytes(buffer: &[u8], offset: usize) -> Option<&[u8]> {
+    let mut len = 0usize;
+    let mut shift = 0u32;
+    let mut pos = offset;
+    loop {
+        let byte = *buffer.get(pos)?;
+        pos += 1;
+        let part = usize::from(byte & 0x7f);
+        let shifted = part.checked_shl(shift)?;
+        // `checked_shl` drops high bits. A length that does not fit in `usize` is corrupt.
+        if shifted >> shift != part {
+            return None;
+        }
+        len |= shifted;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+    }
+    buffer.get(pos..pos.checked_add(len)?)
 }
 
 type Result<T, E = Error> = std::result::Result<T, E>;
@@ -156,7 +184,7 @@ impl<'data> SourceMapCache<'data> {
 
     fn resolve_file(&self, raw_file: &raw::File) -> Option<File<'data>> {
         let name = self.get_string(raw_file.name_offset);
-        let source = self.get_string(raw_file.source_offset);
+        let source = read_string_bytes(self.string_bytes, raw_file.source_offset as usize);
         let line_offsets = self
             .line_offsets
             .get(raw_file.line_offsets_start as usize..raw_file.line_offsets_end as usize)?;
@@ -264,7 +292,7 @@ pub enum Error {
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub struct File<'data> {
     name: Option<&'data str>,
-    source: Option<&'data str>,
+    source: Option<&'data [u8]>,
     line_offsets: &'data [raw::LineOffset],
 }
 
@@ -276,7 +304,7 @@ impl<'data> File<'data> {
 
     /// Returns the source of this file.
     pub fn source(&self) -> Option<&'data str> {
-        self.source
+        std::str::from_utf8(self.source?).ok()
     }
 
     /// Returns the requested source line if possible.
@@ -287,7 +315,7 @@ impl<'data> File<'data> {
         let to = next_line_no
             .and_then(|next_line_no| self.line_offsets.get(next_line_no))
             .map_or(source.len(), |lo| lo.0 as usize);
-        source.get(from..to)
+        std::str::from_utf8(source.get(from..to)?).ok()
     }
 }
 
@@ -320,6 +348,82 @@ mod tests {
     use crate::SourceMapCacheWriter;
 
     #[test]
+    fn read_string_bytes_lengths() {
+        assert_eq!(
+            read_string_bytes(&[3, b'a', b'b', b'c'], 0),
+            Some(&b"abc"[..])
+        );
+        // A two-byte length: 0x80 0x01 is 128.
+        let mut buf = vec![0x80, 0x01];
+        buf.extend(std::iter::repeat_n(b'x', 128));
+        assert_eq!(read_string_bytes(&buf, 0).map(<[u8]>::len), Some(128));
+        // The declared length is longer than the buffer.
+        assert_eq!(read_string_bytes(&[5, b'a'], 0), None);
+        // A length with bits above `usize::BITS` must not wrap to a short length.
+        let mut overflow = vec![0x80; 9];
+        overflow.push(0x7e);
+        overflow.push(b'a');
+        assert_eq!(read_string_bytes(&overflow, 0), None);
+    }
+
+    /// Compares `read_string_bytes` with `watto::StringTable::read`, which checks UTF-8.
+    fn assert_same_as_watto(buffer: &[u8], offset: usize) {
+        // `watto` adds the offset and the length without a check, and that can overflow.
+        let Ok(expected) = std::panic::catch_unwind(|| StringTable::read(buffer, offset).ok())
+        else {
+            return;
+        };
+        let actual = read_string_bytes(buffer, offset);
+        match expected {
+            Some(s) => assert_eq!(actual, Some(s.as_bytes())),
+            None => {
+                if let Some(bytes) = actual {
+                    assert!(std::str::from_utf8(bytes).is_err());
+                }
+            }
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn read_string_bytes_matches_watto_on_any_bytes(
+            buffer in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..64),
+            offset in 0usize..72,
+        ) {
+            assert_same_as_watto(&buffer, offset);
+        }
+
+        #[test]
+        fn read_string_bytes_matches_watto_on_long_lengths(
+            // Continuation bytes, mostly with a zero payload, so that the length also hits
+            // the overflow edge at `usize::BITS`.
+            prefix in proptest::collection::vec(
+                proptest::prop_oneof![3 => proptest::strategy::Just(0x80u8), 1 => 0x80u8..=0xff],
+                0..12,
+            ),
+            last in 0u8..0x80,
+            tail in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..300),
+        ) {
+            let mut buffer = prefix;
+            buffer.push(last);
+            buffer.extend(tail);
+            assert_same_as_watto(&buffer, 0);
+        }
+
+        #[test]
+        fn read_string_bytes_reads_every_inserted_string(
+            strings in proptest::collection::vec(".{0,200}", 1..20),
+        ) {
+            let mut table = watto::StringTable::new();
+            let offsets: Vec<_> = strings.iter().map(|s| table.insert(s)).collect();
+            let buffer = table.as_bytes();
+            for (s, offset) in strings.iter().zip(offsets) {
+                assert_eq!(read_string_bytes(buffer, offset), Some(s.as_bytes()));
+            }
+        }
+    }
+
+    #[test]
     fn lines_empty_file() {
         let source = "";
         let mut line_offsets = Vec::new();
@@ -327,7 +431,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -343,7 +447,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -360,7 +464,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 
@@ -378,7 +482,7 @@ mod tests {
 
         let file = File {
             name: None,
-            source: Some(source),
+            source: Some(source.as_bytes()),
             line_offsets: &line_offsets,
         };
 

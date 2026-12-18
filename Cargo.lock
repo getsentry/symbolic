@@ -2626,8 +2626,10 @@ dependencies = [
 name = "symbolic-sourcemapcache"
 version = "14.0.0-alpha.8"
 dependencies = [
+ "criterion",
  "itertools 0.14.0",
  "js-source-scopes",
+ "proptest",
  "sourcemap",
  "symbolic-common",
  "symbolic-testutils",
