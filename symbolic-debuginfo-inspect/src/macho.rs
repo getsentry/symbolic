@@ -128,7 +128,7 @@ pub struct MachObject<R> {
     header: Header,
     header_bytes: [u8; mach::header::SIZEOF_HEADER_64],
     ctx: Ctx,
-    commands: OnceLock<Option<Commands>>,
+    metadata: OnceLock<Option<Metadata>>,
 }
 
 impl<R: ReadAt> MachObject<R> {
@@ -151,16 +151,16 @@ impl<R: ReadAt> MachObject<R> {
             header,
             header_bytes: bytes,
             ctx,
-            commands: OnceLock::new(),
+            metadata: OnceLock::new(),
         })
     }
 
     pub fn debug_id(&self) -> io::Result<DebugId> {
-        Ok(macho::debug_id(self.commands()?.uuid))
+        Ok(macho::debug_id(self.metadata()?.uuid))
     }
 
     pub fn code_id(&self) -> io::Result<Option<CodeId>> {
-        Ok(macho::code_id(self.commands()?.uuid))
+        Ok(macho::code_id(self.metadata()?.uuid))
     }
 
     pub fn arch(&self) -> Arch {
@@ -172,35 +172,35 @@ impl<R: ReadAt> MachObject<R> {
     }
 
     pub fn has_symbols(&self) -> io::Result<bool> {
-        Ok(self.commands()?.has_symbols)
+        Ok(self.metadata()?.has_symbols)
     }
 
     pub fn has_debug_info(&self) -> io::Result<bool> {
-        Ok(self.commands()?.has_debug_info)
+        Ok(self.metadata()?.has_debug_info)
     }
 
     pub fn has_unwind_info(&self) -> io::Result<bool> {
-        Ok(self.commands()?.has_unwind_info)
+        Ok(self.metadata()?.has_unwind_info)
     }
 
     pub fn has_sources(&self) -> bool {
         false
     }
 
-    fn commands(&self) -> io::Result<&Commands> {
-        self.commands
-            .get_or_init(|| self.load_commands())
+    fn metadata(&self) -> io::Result<&Metadata> {
+        self.metadata
+            .get_or_init(|| self.load_metadata())
             .as_ref()
             .ok_or_else(|| invalid_data("failed to load Mach-O commands"))
     }
 
-    fn load_commands(&self) -> Option<Commands> {
+    fn load_metadata(&self) -> Option<Metadata> {
         let size = self.header.sizeofcmds as usize;
         if size > MAX_LOAD_COMMAND_BYTES || self.header.ncmds > MAX_LOAD_COMMANDS {
             return None;
         }
         if self.header.ncmds == 0 {
-            return Some(Commands::default());
+            return Some(Metadata::default());
         }
 
         // Reuse the header we already read. The payloads referenced by the load
@@ -210,20 +210,20 @@ impl<R: ReadAt> MachObject<R> {
         let mut remaining = bytes.as_mut_slice();
         remaining.write_all(self.header_bytes.get(..start)?).ok()?;
         self.reader.read_exact_at(start as u64, remaining).ok()?;
-        Commands::parse(&bytes, self.ctx)
+        Metadata::parse(&bytes, self.ctx)
     }
 }
 
 /// Only retain the metadata. The load command bytes can be discarded after one pass.
 #[derive(Debug, Default)]
-struct Commands {
+struct Metadata {
     uuid: Option<Uuid>,
     has_symbols: bool,
     has_debug_info: bool,
     has_unwind_info: bool,
 }
 
-impl Commands {
+impl Metadata {
     fn parse(bytes: &[u8], ctx: Ctx) -> Option<Self> {
         use lc::CommandVariant;
 
