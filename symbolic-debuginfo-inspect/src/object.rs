@@ -3,10 +3,12 @@ use std::{fmt, io};
 use symbolic_common::{Arch, CodeId, DebugId};
 
 use crate::macho::MachObject;
+use crate::pdb::PdbObject;
 use crate::{FileFormat, ObjectKind, ReadAt, utils};
 
 enum ObjectInner<R> {
     MachO(MachObject<R>),
+    Pdb(PdbObject<R>),
 }
 
 /// An object containing debug information.
@@ -16,11 +18,12 @@ impl<R: ReadAt> Object<R> {
     /// Tries to parse a supported object from the given reader.
     ///
     /// The reader can supply a standalone object or an uncompressed archive member.
-    /// Reads the object header and defers loading Mach-O commands until needed.
+    /// Reads the object header and defers loading Mach-O commands or PDB streams until needed.
     pub fn parse(reader: R) -> io::Result<Self> {
         let prefix = utils::parse_prefix(&reader)?;
         let inner = match symbolic_debuginfo_common::peek_object(&prefix) {
             FileFormat::MachO => ObjectInner::MachO(MachObject::parse(reader, &prefix)?),
+            FileFormat::Pdb => ObjectInner::Pdb(PdbObject::parse(reader)),
             _ => return Err(io::ErrorKind::Unsupported.into()),
         };
         Ok(Self(inner))
@@ -30,6 +33,7 @@ impl<R: ReadAt> Object<R> {
     pub fn file_format(&self) -> FileFormat {
         match self.0 {
             ObjectInner::MachO(_) => FileFormat::MachO,
+            ObjectInner::Pdb(_) => FileFormat::Pdb,
         }
     }
 
@@ -37,6 +41,7 @@ impl<R: ReadAt> Object<R> {
     pub fn debug_id(&self) -> io::Result<DebugId> {
         match &self.0 {
             ObjectInner::MachO(object) => object.debug_id(),
+            ObjectInner::Pdb(object) => object.debug_id(),
         }
     }
 
@@ -47,6 +52,7 @@ impl<R: ReadAt> Object<R> {
     pub fn code_id(&self) -> io::Result<Option<CodeId>> {
         match &self.0 {
             ObjectInner::MachO(object) => object.code_id(),
+            ObjectInner::Pdb(object) => Ok(object.code_id()),
         }
     }
 
@@ -54,6 +60,7 @@ impl<R: ReadAt> Object<R> {
     pub fn arch(&self) -> io::Result<Arch> {
         match &self.0 {
             ObjectInner::MachO(object) => Ok(object.arch()),
+            ObjectInner::Pdb(object) => object.arch(),
         }
     }
 
@@ -61,6 +68,7 @@ impl<R: ReadAt> Object<R> {
     pub fn kind(&self) -> io::Result<ObjectKind> {
         match &self.0 {
             ObjectInner::MachO(object) => Ok(object.kind()),
+            ObjectInner::Pdb(object) => Ok(object.kind()),
         }
     }
 
@@ -68,6 +76,7 @@ impl<R: ReadAt> Object<R> {
     pub fn has_symbols(&self) -> io::Result<bool> {
         match &self.0 {
             ObjectInner::MachO(object) => object.has_symbols(),
+            ObjectInner::Pdb(object) => Ok(object.has_symbols()),
         }
     }
 
@@ -75,6 +84,7 @@ impl<R: ReadAt> Object<R> {
     pub fn has_debug_info(&self) -> io::Result<bool> {
         match &self.0 {
             ObjectInner::MachO(object) => object.has_debug_info(),
+            ObjectInner::Pdb(object) => Ok(object.has_debug_info()),
         }
     }
 
@@ -82,6 +92,7 @@ impl<R: ReadAt> Object<R> {
     pub fn has_unwind_info(&self) -> io::Result<bool> {
         match &self.0 {
             ObjectInner::MachO(object) => object.has_unwind_info(),
+            ObjectInner::Pdb(object) => object.has_unwind_info(),
         }
     }
 
@@ -89,6 +100,7 @@ impl<R: ReadAt> Object<R> {
     pub fn has_sources(&self) -> io::Result<bool> {
         match &self.0 {
             ObjectInner::MachO(object) => Ok(object.has_sources()),
+            ObjectInner::Pdb(object) => Ok(object.has_sources()),
         }
     }
 }

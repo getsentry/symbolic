@@ -5,6 +5,7 @@ use crate::{FileFormat, ObjectDescriptor, ReadAt, utils};
 
 enum ArchiveInner<R> {
     MachO(MachArchive<R>),
+    Single(FileFormat),
 }
 
 /// A generic archive that can contain one or more object files.
@@ -28,6 +29,7 @@ impl<R: ReadAt> Archive<R> {
         let prefix = utils::parse_prefix(&reader)?;
         let inner = match Archive::peek(&prefix) {
             FileFormat::MachO => ArchiveInner::MachO(MachArchive::parse(reader, &prefix)?),
+            FileFormat::Pdb => ArchiveInner::Single(FileFormat::Pdb),
             _ => return Err(io::ErrorKind::Unsupported.into()),
         };
         Ok(Self(inner))
@@ -37,6 +39,7 @@ impl<R: ReadAt> Archive<R> {
     pub fn file_format(&self) -> FileFormat {
         match self.0 {
             ArchiveInner::MachO(_) => FileFormat::MachO,
+            ArchiveInner::Single(format) => format,
         }
     }
 
@@ -53,6 +56,14 @@ impl<R: ReadAt> Archive<R> {
     pub fn objects(&self) -> ObjectIterator<'_, R> {
         ObjectIterator(match &self.0 {
             ArchiveInner::MachO(archive) => ObjectIteratorInner::MachO(archive.objects()),
+            ArchiveInner::Single(format) => {
+                ObjectIteratorInner::Single(std::iter::once(ObjectDescriptor {
+                    format: *format,
+                    offset: 0,
+                    size: None,
+                    compression: None,
+                }))
+            }
         })
     }
 }
@@ -68,6 +79,7 @@ impl<R: ReadAt> fmt::Debug for Archive<R> {
 
 enum ObjectIteratorInner<'a, R> {
     MachO(MachObjectIterator<'a, R>),
+    Single(std::iter::Once<ObjectDescriptor>),
 }
 
 /// A lazy iterator over the object descriptors in an [`Archive`].
@@ -79,12 +91,14 @@ impl<R: ReadAt> Iterator for ObjectIterator<'_, R> {
     fn next(&mut self) -> Option<Self::Item> {
         match &mut self.0 {
             ObjectIteratorInner::MachO(iter) => iter.next(),
+            ObjectIteratorInner::Single(iter) => iter.next().map(Ok),
         }
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
         match &self.0 {
             ObjectIteratorInner::MachO(iter) => iter.size_hint(),
+            ObjectIteratorInner::Single(iter) => iter.size_hint(),
         }
     }
 }

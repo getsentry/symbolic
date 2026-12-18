@@ -7,6 +7,7 @@
 mod archive;
 mod macho;
 mod object;
+mod pdb;
 mod reader;
 mod utils;
 

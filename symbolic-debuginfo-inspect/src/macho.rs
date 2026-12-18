@@ -1,4 +1,4 @@
-use std::io::{self, Write};
+use std::io;
 use std::sync::OnceLock;
 
 use goblin::container::Ctx;
@@ -15,14 +15,9 @@ fn invalid_data(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> i
     io::Error::new(io::ErrorKind::InvalidData, error)
 }
 
-struct FatDirectory {
-    prefix: Prefix,
-    count: usize,
-}
-
 pub struct MachArchive<R> {
     reader: R,
-    directory: Option<FatDirectory>,
+    narches: Option<usize>,
 }
 
 impl<R: ReadAt> MachArchive<R> {
@@ -30,7 +25,7 @@ impl<R: ReadAt> MachArchive<R> {
         if macho::is_fat(prefix) != Some(true) {
             return Ok(Self {
                 reader,
-                directory: None,
+                narches: None,
             });
         }
 
@@ -40,44 +35,30 @@ impl<R: ReadAt> MachArchive<R> {
 
         Ok(Self {
             reader,
-            directory: Some(FatDirectory {
-                prefix: *prefix,
-                count: archive.narches,
-            }),
+            narches: Some(archive.narches),
         })
     }
 
     pub fn objects(&self) -> MachObjectIterator<'_, R> {
-        let count = self.directory.as_ref().map_or(1, |dir| dir.count);
         MachObjectIterator {
             archive: self,
-            indices: 0..count,
+            indices: 0..self.narches.unwrap_or(1),
         }
     }
 
     fn descriptor(&self, index: usize) -> io::Result<ObjectDescriptor> {
-        let Some(directory) = &self.directory else {
+        if self.narches.is_none() {
             return Ok(ObjectDescriptor {
                 format: FileFormat::MachO,
                 offset: 0,
                 size: None,
                 compression: None,
             });
-        };
-
-        const _: () = {
-            // The prefix covers the fat header and overlaps at most the first entry.
-            assert!(size_of::<Prefix>() >= fat::SIZEOF_FAT_HEADER);
-            assert!(size_of::<Prefix>() <= fat::SIZEOF_FAT_HEADER + fat::SIZEOF_FAT_ARCH);
-        };
+        }
 
         let start = fat::SIZEOF_FAT_HEADER + index * fat::SIZEOF_FAT_ARCH;
         let mut bytes = [0; fat::SIZEOF_FAT_ARCH];
-        let cached = directory.prefix.get(start..).unwrap_or_default();
-        let mut remaining = bytes.as_mut_slice();
-        remaining.write_all(cached)?;
-        self.reader
-            .read_exact_at((start + cached.len()) as u64, remaining)?;
+        self.reader.read_exact_at(start as u64, &mut bytes)?;
 
         let arch = fat::FatArch::parse(&bytes, 0).map_err(invalid_data)?;
         Ok(ObjectDescriptor {
@@ -126,7 +107,6 @@ const MAX_LOAD_COMMANDS: usize = 65_536;
 pub struct MachObject<R> {
     reader: R,
     header: Header,
-    header_bytes: [u8; mach::header::SIZEOF_HEADER_64],
     ctx: Ctx,
     metadata: OnceLock<Option<Metadata>>,
 }
@@ -134,22 +114,15 @@ pub struct MachObject<R> {
 impl<R: ReadAt> MachObject<R> {
     pub fn parse(reader: R, prefix: &Prefix) -> io::Result<Self> {
         let ctx = context(prefix)?;
-        let header_size = Header::size_with(&ctx);
         // Goblin needs a buffer large enough for a 64-bit header even for 32-bit files.
-        let mut bytes = [0; mach::header::SIZEOF_HEADER_64];
-        let mut remaining = bytes
-            .get_mut(..header_size)
-            .ok_or(io::ErrorKind::InvalidData)?;
-        remaining.write_all(prefix)?;
-        reader.read_exact_at(prefix.len() as u64, remaining)?;
-        let header: Header = bytes.pread_with(0, ctx).map_err(invalid_data)?;
+        const _: () = assert!(size_of::<Prefix>() >= mach::header::SIZEOF_HEADER_64);
+        let header: Header = prefix.pread_with(0, ctx).map_err(invalid_data)?;
         if header.ncmds > header.sizeofcmds as usize / lc::SIZEOF_LOAD_COMMAND {
             return Err(invalid_data("too many Mach-O load commands"));
         }
         Ok(Self {
             reader,
             header,
-            header_bytes: bytes,
             ctx,
             metadata: OnceLock::new(),
         })
@@ -203,13 +176,11 @@ impl<R: ReadAt> MachObject<R> {
             return Some(Metadata::default());
         }
 
-        // Reuse the header we already read. The payloads referenced by the load
-        // commands are intentionally absent, so a strict parse would fail.
+        // The payloads referenced by the load commands are intentionally absent,
+        // so a strict parse would fail.
         let start = Header::size_with(&self.ctx);
         let mut bytes = vec![0; start + size];
-        let mut remaining = bytes.as_mut_slice();
-        remaining.write_all(self.header_bytes.get(..start)?).ok()?;
-        self.reader.read_exact_at(start as u64, remaining).ok()?;
+        self.reader.read_exact_at(0, &mut bytes).ok()?;
         Metadata::parse(&bytes, self.ctx)
     }
 }
