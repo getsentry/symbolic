@@ -12,15 +12,17 @@ use parking_lot::Mutex;
 use pdb_addr2line::ModuleProvider;
 use pdb_addr2line::pdb::{
     AddressMap, FallibleIterator, ImageSectionHeader, InlineSiteSymbol, ItemIndex, LineProgram,
-    MachineType, Module, ModuleInfo, ModuleRef, PdbInternalSectionOffset, ProcedureSymbol,
-    RawString, SeparatedCodeSymbol, SymbolData, TypeIndex,
+    Module, ModuleInfo, ModuleRef, PdbInternalSectionOffset, ProcedureSymbol, RawString,
+    SeparatedCodeSymbol, SymbolData, TypeIndex,
 };
 use smallvec::SmallVec;
 use thiserror::Error;
 
 use symbolic_common::{
-    Arch, AsSelf, CodeId, CpuFamily, DebugId, Language, Name, NameMangling, SelfCell, Uuid,
+    Arch, AsSelf, CodeId, CpuFamily, DebugId, Language, Name, NameMangling, SelfCell,
 };
+
+use symbolic_debuginfo_common::pdb as common_pdb;
 
 use crate::base::*;
 use crate::pdb::function_stack::{FunctionStack, ProcedureFrames};
@@ -167,7 +169,7 @@ unsafe impl Sync for PdbObject<'_> {}
 impl<'data> PdbObject<'data> {
     /// Tests whether the buffer could contain an PDB object.
     pub fn test(data: &[u8]) -> bool {
-        symbolic_debuginfo_common::pdb::test(data)
+        common_pdb::test(data)
     }
 
     /// Tries to parse a PDB object from the given slice.
@@ -211,24 +213,12 @@ impl<'data> PdbObject<'data> {
     /// The same information is also stored in a header in the corresponding PE file, which can be
     /// used to locate a PDB from a PE.
     pub fn debug_id(&self) -> DebugId {
-        // Prefer the age from the debug information stream, as it is more likely to correspond to
-        // the executable than the PDB info header. The latter is often bumped independently when
-        // the PDB is processed or optimized, which causes it to go out of sync with the original
-        // image.
-        let age = self.debug_info.age().unwrap_or(self.pdb_info.age);
-        match Uuid::from_slice(&self.pdb_info.guid.as_bytes()[..]) {
-            Ok(uuid) => DebugId::from_parts(uuid, age),
-            Err(_) => DebugId::default(),
-        }
+        common_pdb::debug_id(&self.debug_info, &self.pdb_info)
     }
 
     /// The CPU architecture of this object, as specified in the debug information stream (DBI).
     pub fn arch(&self) -> Arch {
-        self.debug_info
-            .machine_type()
-            .ok()
-            .map(arch_from_machine)
-            .unwrap_or_default()
+        common_pdb::arch(&self.debug_info)
     }
 
     /// Returns true if this object contains source server information.
@@ -305,11 +295,7 @@ impl<'data> PdbObject<'data> {
 
     /// Determines whether this object contains stack unwinding information.
     pub fn has_unwind_info(&self) -> bool {
-        // The PDB crate currently loads quite a lot of information from the PDB when accessing the
-        // frame table. However, we expect unwind info in every PDB for 32-bit builds, so we can
-        // just assume it's there if the architecture matches.
-        // TODO: Implement a better way by exposing the extra streams in the PDB crate.
-        self.arch().cpu_family() == CpuFamily::Intel32
+        common_pdb::has_unwind_info(self.arch())
     }
 
     /// Returns the raw data of the ELF file.
@@ -416,17 +402,6 @@ impl<'data: 'object, 'object> ObjectLike<'data, 'object> for PdbObject<'data> {
 
     fn is_malformed(&self) -> bool {
         self.is_malformed()
-    }
-}
-
-pub(crate) fn arch_from_machine(machine: MachineType) -> Arch {
-    match machine {
-        MachineType::X86 => Arch::X86,
-        MachineType::Amd64 => Arch::Amd64,
-        MachineType::Arm => Arch::Arm,
-        MachineType::Arm64 => Arch::Arm64,
-        MachineType::PowerPC => Arch::Ppc,
-        _ => Arch::Unknown,
     }
 }
 

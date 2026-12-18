@@ -55,6 +55,7 @@ macho = [
 ]
 # PDB/PE processing
 ms = [
+    "symbolic-debuginfo-common/pdb",
     "elsa",
     "flate2",
     "goblin/pe32",

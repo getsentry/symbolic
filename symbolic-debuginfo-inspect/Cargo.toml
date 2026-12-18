@@ -15,9 +15,11 @@ all-features = true
 
 [dependencies]
 goblin = { workspace = true, features = ["mach32", "mach64", "std"] }
+pdb2 = { workspace = true }
 scroll = { workspace = true }
+send_wrapper = { workspace = true }
 symbolic-common = { version = "14.0.0-alpha.8", path = "../symbolic-common" }
-symbolic-debuginfo-common = { version = "=14.0.0-alpha.8", path = "../symbolic-debuginfo-common", features = ["macho"] }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.8", path = "../symbolic-debuginfo-common", features = ["macho", "pdb"] }
 
 [dev-dependencies]
 symbolic-debuginfo = { path = "../symbolic-debuginfo" }

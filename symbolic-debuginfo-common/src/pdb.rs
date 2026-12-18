@@ -1,6 +1,11 @@
 //! Support for Program Database, the debug companion format on Windows.
 
-/// Tests whether the buffer could contain an PDB object.
+#[cfg(feature = "pdb")]
+mod metadata;
+#[cfg(feature = "pdb")]
+pub use metadata::*;
+
+/// Tests whether the buffer could contain a PDB object.
 pub fn test(data: &[u8]) -> bool {
     // NB: "Microsoft C/C++ program database 2.00" is not supported by the pdb crate, so there
     // is no point in pretending we could read it.

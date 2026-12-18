@@ -167,7 +167,7 @@ impl<'data> PeObject<'data> {
     /// The CPU architecture of this object, as specified in the COFF header.
     pub fn arch(&self) -> Arch {
         let machine = self.pe.header.coff_header.machine;
-        crate::pdb::arch_from_machine(machine.into())
+        symbolic_debuginfo_common::pdb::arch_from_machine(machine.into())
     }
 
     /// The kind of this object, as specified in the PE header.
