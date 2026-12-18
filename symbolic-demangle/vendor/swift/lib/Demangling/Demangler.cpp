@@ -1618,15 +1618,12 @@ static Node *setParentForOpaqueReturnTypeNodes(Demangler &D, Node *parent,
                                                ManglingFlavor Flavor) {
   if (!parent || !visitedNode)
     return nullptr;
-  std::string parentID;
-  setParentForOpaqueReturnTypeNodesImpl(D, *visitedNode, [&] {
-    if (!parentID.empty())
-      return StringRef(parentID);
-    const auto mangleResult = mangleNode(parent, Flavor);
-    assert(mangleResult.isSuccess());
-    parentID = mangleResult.result();
-    return StringRef(parentID);
-  });
+
+  // This function adds an `OpaqueReturnTypeParent` node as a child to each
+  // `OpaqueReturnType` node in the sub-tree. However, these nodes are never
+  // printed nor used in any other way, as such skip setting them. Doing so
+  // avoids the traversal of the sub-tree and remangling which both can be
+  // expensive.
   return parent;
 }
 
