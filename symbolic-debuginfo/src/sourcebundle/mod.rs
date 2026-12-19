@@ -954,17 +954,18 @@ impl SourceBundleDebugSession<'_> {
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
 
         let size = file.size();
-        if max_size.is_some_and(|max| size as usize > max) {
+        if max_size.is_some_and(|max| size > max as u64) {
             return Err(SourceBundleErrorKind::SourceFileSizeExceeded.into());
         }
+        let expected_size = usize::try_from(size).map_err(|_| SourceBundleErrorKind::BadZip)?;
 
         let mut source_content = String::new();
 
-        file.take(size + 1)
+        file.take(size.saturating_add(1))
             .read_to_string(&mut source_content)
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
 
-        if source_content.len() != size as usize {
+        if source_content.len() != expected_size {
             return Err(SourceBundleErrorKind::BadZip.into());
         }
 
@@ -2155,6 +2156,28 @@ mod tests {
         let session = bundle.debug_session().unwrap();
         let err = session.source_by_path("bar.txt").unwrap_err();
 
+        assert!(matches!(
+            err.kind(),
+            SourceBundleErrorKind::SourceFileSizeExceeded
+        ));
+
+        // Exact limit succeeds, and limit - 1 fails with `SourceFileSizeExceeded`.
+        let exact_opts = ParseObjectOptions {
+            max_decompressed_embedded_source_size: Some(26),
+            ..Default::default()
+        };
+        let bundle = SourceBundle::parse_with_opts(&buffer, exact_opts).unwrap();
+        let session = bundle.debug_session().unwrap();
+        let source = session.source_by_path("bar.txt").unwrap().unwrap();
+        assert_eq!(source.contents(), Some("this is 26 characters long"));
+
+        let tight_opts = ParseObjectOptions {
+            max_decompressed_embedded_source_size: Some(25),
+            ..Default::default()
+        };
+        let bundle = SourceBundle::parse_with_opts(&buffer, tight_opts).unwrap();
+        let session = bundle.debug_session().unwrap();
+        let err = session.source_by_path("bar.txt").unwrap_err();
         assert!(matches!(
             err.kind(),
             SourceBundleErrorKind::SourceFileSizeExceeded

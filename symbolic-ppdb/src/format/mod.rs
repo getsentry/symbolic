@@ -515,7 +515,7 @@ impl<'data, 'object> EmbeddedSource<'data> {
         data: &'data [u8],
     ) -> Result<Cow<'data, [u8]>, FormatError> {
         let decoder = DeflateDecoder::new(data);
-        let mut output = Vec::with_capacity(size + 1);
+        let mut output = Vec::new();
         let read_size = decoder
             .take(size as u64 + 1)
             .read_to_end(&mut output)
@@ -524,5 +524,60 @@ impl<'data, 'object> EmbeddedSource<'data> {
             return Err(FormatErrorKind::InvalidLength.into());
         }
         Ok(Cow::Owned(output))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use flate2::Compression;
+    use flate2::write::DeflateEncoder;
+
+    use super::*;
+
+    #[test]
+    fn test_embedded_source_max_declared_size_returns_error() {
+        let doc = Document {
+            name: "Program.cs".to_owned(),
+            lang: Language::CSharp,
+        };
+
+        // 4-byte blob declaring i32::MAX uncompressed bytes with no deflate payload.
+        // Older `flate2` returns `Ok(0)` on an empty slice (`InvalidLength`), while newer
+        // versions return `UnexpectedEof` (`InvalidBlobData`).
+        let empty_payload_blob = i32::MAX.to_ne_bytes();
+        let src = EmbeddedSource {
+            document: doc.clone(),
+            blob: &empty_payload_blob,
+        };
+        let err = src.get_contents(None).unwrap_err();
+        assert!(matches!(
+            err.kind(),
+            FormatErrorKind::InvalidLength | FormatErrorKind::InvalidBlobData
+        ));
+
+        // Corrupt deflate payload (RFC 1951 reserved block type 11) declaring i32::MAX bytes.
+        let mut corrupt_blob = i32::MAX.to_ne_bytes().to_vec();
+        corrupt_blob.extend_from_slice(&[0x06, 0x00, 0x00, 0x00]);
+        let src = EmbeddedSource {
+            document: doc.clone(),
+            blob: &corrupt_blob,
+        };
+        let err = src.get_contents(None).unwrap_err();
+        assert!(matches!(err.kind(), FormatErrorKind::InvalidBlobData));
+
+        // Small valid deflate payload whose header falsely declares i32::MAX uncompressed bytes.
+        let mut short_blob = i32::MAX.to_ne_bytes().to_vec();
+        let mut encoder = DeflateEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"short").unwrap();
+        short_blob.extend_from_slice(&encoder.finish().unwrap());
+
+        let src = EmbeddedSource {
+            document: doc,
+            blob: &short_blob,
+        };
+        let err = src.get_contents(None).unwrap_err();
+        assert!(matches!(err.kind(), FormatErrorKind::InvalidLength));
     }
 }

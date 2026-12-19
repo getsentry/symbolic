@@ -4,8 +4,9 @@ use std::borrow::Cow;
 use std::error::Error;
 use std::ffi::CStr;
 use std::fmt;
+use std::io::Read;
 
-use flate2::{Decompress, FlushDecompress};
+use flate2::bufread::ZlibDecoder;
 use goblin::elf::compression_header::{CompressionHeader, ELFCOMPRESS_ZLIB};
 use goblin::elf::{self, SectionHeader};
 use goblin::elf64::sym::SymIterator;
@@ -373,7 +374,7 @@ impl<'data> ElfObject<'data> {
 
             (
                 CompressionType::Zlib,
-                u64::from_be_bytes(size_bytes) as usize,
+                u64::from_be_bytes(size_bytes),
                 &section_data[12..],
             )
         } else {
@@ -389,23 +390,31 @@ impl<'data> ElfObject<'data> {
             };
 
             let compressed = &section_data[CompressionHeader::size(context)..];
-            (ty, compression.ch_size as usize, compressed)
+            (ty, compression.ch_size, compressed)
         };
 
-        if size > self.max_decompressed_section_size.unwrap_or(usize::MAX) {
+        if compressed.is_empty()
+            || size > self.max_decompressed_section_size.unwrap_or(usize::MAX) as u64
+        {
             return None;
         }
 
-        let decompressed = match ty {
-            CompressionType::Zlib => {
-                let mut decompressed = Vec::with_capacity(size);
-                Decompress::new(true)
-                    .decompress_vec(compressed, &mut decompressed, FlushDecompress::Finish)
-                    .ok()?;
-                decompressed
-            }
-            CompressionType::Zstd => zstd::bulk::decompress(compressed, size).ok()?,
-        };
+        let mut decompressed = Vec::new();
+        let limit = size.saturating_add(1);
+        match ty {
+            CompressionType::Zlib => ZlibDecoder::new(compressed)
+                .take(limit)
+                .read_to_end(&mut decompressed),
+            CompressionType::Zstd => zstd::stream::read::Decoder::with_buffer(compressed)
+                .ok()?
+                .take(limit)
+                .read_to_end(&mut decompressed),
+        }
+        .ok()?;
+
+        if decompressed.len() as u64 > size {
+            return None;
+        }
 
         Some(decompressed)
     }
@@ -858,4 +867,227 @@ pub struct DebugLinkError<'data> {
     pub kind: DebugLinkErrorKind,
     /// The original data of the debug section.
     pub data: Cow<'data, [u8]>,
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use flate2::Compression;
+    use flate2::write::ZlibEncoder;
+
+    use super::*;
+
+    fn minimal_elf64() -> Vec<u8> {
+        let mut buf = vec![0u8; 64];
+        buf[0..4].copy_from_slice(b"\x7fELF");
+        buf[4] = 2; // ELFCLASS64
+        buf[5] = 1; // ELFDATA2LSB
+        buf[6] = 1; // EV_CURRENT
+        buf[16..18].copy_from_slice(&3u16.to_le_bytes()); // ET_DYN
+        buf[18..20].copy_from_slice(&62u16.to_le_bytes()); // EM_X86_64
+        buf[20..24].copy_from_slice(&1u32.to_le_bytes()); // EV_CURRENT
+        buf[52..54].copy_from_slice(&64u16.to_le_bytes()); // e_ehsize
+        buf
+    }
+
+    fn gnu_zlib_section(declared_size: u64, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(12 + payload.len());
+        out.extend_from_slice(b"ZLIB");
+        out.extend_from_slice(&declared_size.to_be_bytes());
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn shf_compressed_section(ch_type: u32, ch_size: u64, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(24 + payload.len());
+        out.extend_from_slice(&ch_type.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes()); // ch_reserved
+        out.extend_from_slice(&ch_size.to_le_bytes());
+        out.extend_from_slice(&1u64.to_le_bytes()); // ch_addralign
+        out.extend_from_slice(payload);
+        out
+    }
+
+    fn zlib_compress(data: &[u8]) -> Vec<u8> {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(data).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn test_decompress_section_untrusted_large_declared_size() {
+        let elf_bytes = minimal_elf64();
+        let elf = ElfObject::parse(&elf_bytes).unwrap();
+
+        for declared in [1u64 << 40, u64::MAX] {
+            for payload in [&[][..], b"XXXX"] {
+                assert!(
+                    elf.decompress_section(&gnu_zlib_section(declared, payload))
+                        .is_none(),
+                    "GNU zlib with declared={declared}, payload_len={}",
+                    payload.len()
+                );
+                assert!(
+                    elf.decompress_section(&shf_compressed_section(
+                        ELFCOMPRESS_ZLIB,
+                        declared,
+                        payload
+                    ))
+                    .is_none(),
+                    "SHF zlib with declared={declared}, payload_len={}",
+                    payload.len()
+                );
+                assert!(
+                    elf.decompress_section(&shf_compressed_section(
+                        ELFCOMPRESS_ZSTD,
+                        declared,
+                        payload
+                    ))
+                    .is_none(),
+                    "SHF zstd with declared={declared}, payload_len={}",
+                    payload.len()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_decompress_section_zlib_bounds() {
+        let elf_bytes = minimal_elf64();
+        let elf = ElfObject::parse(&elf_bytes).unwrap();
+
+        let payload = b"hello compressed elf section";
+        let compressed = zlib_compress(payload);
+        let empty_compressed = zlib_compress(&[]);
+
+        // Exact declared size and shorter-than-declared output are accepted.
+        assert_eq!(
+            elf.decompress_section(&gnu_zlib_section(payload.len() as u64, &compressed))
+                .as_deref(),
+            Some(payload.as_slice())
+        );
+        assert_eq!(
+            elf.decompress_section(&shf_compressed_section(
+                ELFCOMPRESS_ZLIB,
+                payload.len() as u64 + 16,
+                &compressed
+            ))
+            .as_deref(),
+            Some(payload.as_slice())
+        );
+
+        // Valid empty stream with declared size 0 is accepted; empty raw slice is rejected.
+        assert_eq!(
+            elf.decompress_section(&gnu_zlib_section(0, &empty_compressed))
+                .as_deref(),
+            Some(&[][..])
+        );
+        assert!(elf.decompress_section(&gnu_zlib_section(0, &[])).is_none());
+
+        // Streams producing more bytes than declared are rejected.
+        assert!(
+            elf.decompress_section(&gnu_zlib_section(payload.len() as u64 - 1, &compressed))
+                .is_none()
+        );
+        assert!(
+            elf.decompress_section(&shf_compressed_section(ELFCOMPRESS_ZLIB, 0, &compressed))
+                .is_none()
+        );
+
+        // Declared sizes above `max_decompressed_section_size` (including > u32::MAX) are rejected.
+        let opts = ParseObjectOptions {
+            max_decompressed_section_size: Some(16),
+            ..Default::default()
+        };
+        let limited_elf = ElfObject::parse_with_opts(&elf_bytes, opts).unwrap();
+        assert!(
+            limited_elf
+                .decompress_section(&gnu_zlib_section(1u64 << 32, &empty_compressed))
+                .is_none()
+        );
+        assert!(
+            limited_elf
+                .decompress_section(&shf_compressed_section(
+                    ELFCOMPRESS_ZLIB,
+                    (1u64 << 32) + 4,
+                    &empty_compressed
+                ))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn test_decompress_section_zstd_streaming_and_bounds() {
+        let elf_bytes = minimal_elf64();
+        let elf = ElfObject::parse(&elf_bytes).unwrap();
+
+        let payload = b"hello zstd elf section";
+        let bulk_compressed = zstd::bulk::compress(payload, 1).unwrap();
+        let empty_compressed = zstd::bulk::compress(&[], 1).unwrap();
+
+        // Streaming zstd frame that omits `Frame_Content_Size` from its header.
+        let mut encoder = zstd::stream::write::Encoder::new(Vec::new(), 1).unwrap();
+        encoder.write_all(payload).unwrap();
+        let streaming_compressed = encoder.finish().unwrap();
+        assert_eq!(
+            zstd::bulk::Decompressor::upper_bound(&streaming_compressed),
+            None
+        );
+
+        // Concatenated multi-frame zstd stream.
+        let mut multi_frame = zstd::bulk::compress(&payload[..10], 1).unwrap();
+        multi_frame.extend_from_slice(&zstd::bulk::compress(&payload[10..], 1).unwrap());
+
+        for (case, compressed) in [
+            ("bulk", &bulk_compressed),
+            ("streaming", &streaming_compressed),
+            ("multi-frame", &multi_frame),
+        ] {
+            assert_eq!(
+                elf.decompress_section(&shf_compressed_section(
+                    ELFCOMPRESS_ZSTD,
+                    payload.len() as u64,
+                    compressed
+                ))
+                .as_deref(),
+                Some(payload.as_slice()),
+                "exact size failed for {case}"
+            );
+            assert_eq!(
+                elf.decompress_section(&shf_compressed_section(
+                    ELFCOMPRESS_ZSTD,
+                    payload.len() as u64 + 16,
+                    compressed
+                ))
+                .as_deref(),
+                Some(payload.as_slice()),
+                "over-declared size failed for {case}"
+            );
+            assert!(
+                elf.decompress_section(&shf_compressed_section(
+                    ELFCOMPRESS_ZSTD,
+                    payload.len() as u64 - 1,
+                    compressed
+                ))
+                .is_none(),
+                "under-declared size was not rejected for {case}"
+            );
+        }
+
+        // Valid empty frame with declared size 0 is accepted; empty raw slice is rejected.
+        assert_eq!(
+            elf.decompress_section(&shf_compressed_section(
+                ELFCOMPRESS_ZSTD,
+                0,
+                &empty_compressed
+            ))
+            .as_deref(),
+            Some(&[][..])
+        );
+        assert!(
+            elf.decompress_section(&shf_compressed_section(ELFCOMPRESS_ZSTD, 0, &[]))
+                .is_none()
+        );
+    }
 }
