@@ -1099,7 +1099,10 @@ impl SourceBundleManifest {
 ///
 /// This removes all special characters. The path in the bundle will mostly resemble the original
 /// path, except for unsupported components.
-fn sanitize_bundle_path(path: &str) -> String {
+///
+/// [`SourceBundleWriter::write_object`] stores each source file at this path. Callers that add
+/// files with [`SourceBundleWriter::add_file`] instead can use it to get the same layout.
+pub fn sanitize_bundle_path(path: &str) -> String {
     // Replaces every `:?[/\\]+` run with a single `/`.
     let mut sanitized = String::with_capacity(path.len());
     let mut chars = path.chars().peekable();

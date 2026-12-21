@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Features**
+
+- Add `addFile` and `finish` to the `@sentry/symbolic` `SourceBundleWriter`, so a source bundle can be written file by file without parsing the debug file, and make `sanitize_bundle_path` public in `symbolic-debuginfo`. ([#PR](https://github.com/getsentry/symbolic/pull/PR))
+
 ## 14.0.0-alpha.9
 
 **Features**
