@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+**Breaking Changes**
+
+- `SourceBundleWriter::add_file` and `has_file` now sanitize paths the way `write_object` does. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+
 **Features**
 
-- Add `SourceBundleWriter.addFile` and `finish` to `@sentry/symbolic`. `SourceBundleWriter::add_file` and `has_file` now sanitize paths. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+- Add `SourceBundleWriter.addFile` and `finish` to `@sentry/symbolic`. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
 
 ## 14.0.0-alpha.9
 
