@@ -8,12 +8,8 @@ use scroll::ctx::SizeWith;
 use symbolic_common::{Arch, CodeId, DebugId, Uuid};
 use symbolic_debuginfo_common::macho;
 
-use crate::utils::Prefix;
+use crate::utils::{Prefix, invalid_data};
 use crate::{FileFormat, ObjectDescriptor, ObjectKind, ReadAt};
-
-fn invalid_data(error: impl Into<Box<dyn std::error::Error + Send + Sync>>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, error)
-}
 
 pub struct MachArchive<R> {
     reader: R,

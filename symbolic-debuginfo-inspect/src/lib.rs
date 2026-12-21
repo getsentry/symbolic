@@ -5,6 +5,7 @@
 #![warn(missing_docs)]
 
 mod archive;
+mod elf;
 mod macho;
 mod object;
 mod pdb;
