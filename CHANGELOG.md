@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Performance**
+
+- Add `SymCacheConverter::enable_stree()` to opt into a S-tree for address lookups. ([#1256](https://github.com/getsentry/symbolic/pull/1256))
+
 ## 14.0.0-alpha.9
 
 **Features**

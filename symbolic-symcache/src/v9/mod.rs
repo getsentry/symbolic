@@ -1,5 +1,6 @@
 pub mod convert;
 pub mod lookup;
+pub mod ranges;
 pub mod raw;
 
 use crate::{ErrorKind, Result};
@@ -14,7 +15,7 @@ pub struct SymCache<'data> {
     pub files: &'data [raw::File],
     pub functions: &'data [raw::Function],
     pub source_locations: &'data [raw::SourceLocation],
-    pub ranges: &'data [raw::Range],
+    pub ranges: ranges::RangeIndex<'data>,
     pub string_bytes: &'data [u8],
     pub variable_header: Option<&'data raw::VariableHeader>,
     pub function_variables: &'data [raw::FunctionVariables],
@@ -65,17 +66,17 @@ impl<'data> SymCache<'data> {
             raw::SourceLocation::slice_from_prefix(rest, header.num_source_locations as usize)
                 .ok_or(ErrorKind::InvalidSourceLocations)?;
 
-        let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::InvalidRanges)?;
-        let (ranges, rest) = raw::Range::slice_from_prefix(rest, header.num_ranges as usize)
-            .ok_or(ErrorKind::InvalidRanges)?;
-
         // The ranges section indexes into the tail of the source locations
         // section (`SymCache::lookup` relies on this relationship); reject
         // malformed caches that break it instead of wrapping around during
         // lookups.
-        if ranges.len() > source_locations.len() {
+        if header.num_ranges > header.num_source_locations {
             return Err(ErrorKind::InvalidRanges.into());
         }
+
+        let offset = size_of::<crate::raw::VersionInfo>() + (buf.len() - rest.len());
+        let (ranges, rest) =
+            ranges::RangeIndex::parse(rest, offset, header).ok_or(ErrorKind::InvalidRanges)?;
 
         let (_, rest) = align_to(rest, 8).ok_or(ErrorKind::UnexpectedStringBytes {
             expected: header.string_bytes as usize,
