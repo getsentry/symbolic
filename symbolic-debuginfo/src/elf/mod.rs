@@ -11,38 +11,21 @@ use goblin::elf::{self, SectionHeader};
 use goblin::elf64::sym::SymIterator;
 use thiserror::Error;
 
-use symbolic_common::{Arch, AsSelf, CodeId, DebugId, Uuid};
+use symbolic_common::{Arch, AsSelf, CodeId, DebugId};
+use symbolic_debuginfo_common::elf::{self as metadata, LazyStrtab};
 
 use crate::ParseObjectOptions;
 use crate::base::*;
 use crate::dwarf::{Dwarf, DwarfDebugSession, DwarfError, DwarfSection, Endian};
 
-use self::parse::{Elf, LazyStrtab};
+use self::parse::Elf;
 
 mod parse;
 
-const UUID_SIZE: usize = 16;
-const PAGE_SIZE: usize = 4096;
-
 const SHN_UNDEF: usize = elf::section_header::SHN_UNDEF as usize;
-const SHF_COMPRESSED: u64 = elf::section_header::SHF_COMPRESSED as u64;
 
 /// The ELF compression header type for `zstd`, as that is not (yet) exported by `goblin`.
 pub const ELFCOMPRESS_ZSTD: u32 = 2;
-
-/// This file follows the first MIPS 32 bit ABI
-#[allow(unused)]
-const EF_MIPS_ABI_O32: u32 = 0x0000_1000;
-/// O32 ABI extended for 64-bit architecture.
-const EF_MIPS_ABI_O64: u32 = 0x0000_2000;
-/// EABI in 32 bit mode.
-#[allow(unused)]
-const EF_MIPS_ABI_EABI32: u32 = 0x0000_3000;
-/// EABI in 64 bit mode.
-const EF_MIPS_ABI_EABI64: u32 = 0x0000_4000;
-
-/// Any flag value that might indicate 64-bit MIPS.
-const MIPS_64_FLAGS: u32 = EF_MIPS_ABI_O64 | EF_MIPS_ABI_EABI64;
 
 /// An error when dealing with [`ElfObject`].
 #[derive(Debug, Error)]
@@ -109,9 +92,7 @@ impl<'data> ElfObject<'data> {
     /// its header. Compilers and linkers usually add either `SHT_NOTE` sections or
     /// `PT_NOTE` program header elements for this purpose.
     pub fn code_id(&self) -> Option<CodeId> {
-        self.find_build_id()
-            .filter(|slice| !slice.is_empty())
-            .map(CodeId::from_binary)
+        metadata::code_id(self.find_build_id())
     }
 
     /// The debug link of this object.
@@ -148,85 +129,24 @@ impl<'data> ElfObject<'data> {
         // build ID section. If errors occur during this process, fall through
         // silently to the next method.
         if let Some(identifier) = self.find_build_id() {
-            return self.compute_debug_id(identifier);
+            return metadata::debug_id(identifier, self.elf.ctx);
         }
 
-        // We were not able to locate the build ID, so fall back to hashing the
-        // first page of the ".text" (program code) section. This algorithm XORs
-        // 16-byte chunks directly into a UUID buffer.
-        if let Some(section) = self.raw_section("text") {
-            let mut hash = [0; UUID_SIZE];
-            for i in 0..std::cmp::min(section.data.len(), PAGE_SIZE) {
-                hash[i % UUID_SIZE] ^= section.data[i];
-            }
-
-            return self.compute_debug_id(&hash);
-        }
-
-        DebugId::default()
+        self.raw_section("text")
+            .map(|section| metadata::debug_id_from_text(&section.data, self.elf.ctx))
+            .unwrap_or_default()
     }
 
     /// The CPU architecture of this object, as specified in the ELF header.
     pub fn arch(&self) -> Arch {
-        match self.elf.header.e_machine {
-            goblin::elf::header::EM_386 => Arch::X86,
-            goblin::elf::header::EM_X86_64 => Arch::Amd64,
-            goblin::elf::header::EM_AARCH64 => Arch::Arm64,
-            // NOTE: This could actually be any of the other 32bit ARMs. Since we don't need this
-            // information, we use the generic Arch::Arm. By reading CPU_arch and FP_arch attributes
-            // from the SHT_ARM_ATTRIBUTES section it would be possible to distinguish the ARM arch
-            // version and infer hard/soft FP.
-            //
-            // For more information, see:
-            // http://code.metager.de/source/xref/gnu/src/binutils/readelf.c#11282
-            // https://stackoverflow.com/a/20556156/4228225
-            goblin::elf::header::EM_ARM => Arch::Arm,
-            goblin::elf::header::EM_PPC => Arch::Ppc,
-            goblin::elf::header::EM_PPC64 => Arch::Ppc64,
-            goblin::elf::header::EM_MIPS | goblin::elf::header::EM_MIPS_RS3_LE => {
-                if self.elf.header.e_flags & MIPS_64_FLAGS != 0 {
-                    Arch::Mips64
-                } else {
-                    Arch::Mips
-                }
-            }
-            _ => Arch::Unknown,
-        }
+        metadata::arch(&self.elf.header)
     }
 
     /// The kind of this object, as specified in the ELF header.
     pub fn kind(&self) -> ObjectKind {
-        const ET_SCE_DYNEXEC: u16 = 0xfe10;
-        const ET_SCE_DYNAMIC: u16 = 0xfe18;
-
-        let kind = match self.elf.header.e_type {
-            goblin::elf::header::ET_NONE => ObjectKind::None,
-            goblin::elf::header::ET_REL => ObjectKind::Relocatable,
-            goblin::elf::header::ET_EXEC => ObjectKind::Executable,
-            goblin::elf::header::ET_DYN => ObjectKind::Library,
-            goblin::elf::header::ET_CORE => ObjectKind::Dump,
-            ET_SCE_DYNEXEC => ObjectKind::Executable,
-            ET_SCE_DYNAMIC => ObjectKind::Library,
-            _ => ObjectKind::Other,
-        };
-
-        // When stripping debug information into a separate file with objcopy,
-        // the eh_type field still reads ET_EXEC. However, the interpreter is
-        // removed. Since an executable without interpreter does not make any
-        // sense, we assume ``Debug`` in this case.
-        if kind == ObjectKind::Executable && self.elf.interpreter.is_none() {
-            return ObjectKind::Debug;
-        }
-
-        // The same happens for libraries. However, here we can only check for
-        // a missing text section. If this still yields too many false positivies,
-        // we will have to check either the size or offset of that section in
-        // the future.
-        if kind == ObjectKind::Library && self.raw_section("text").is_none() {
-            return ObjectKind::Debug;
-        }
-
-        kind
+        metadata::kind(&self.elf.header, self.elf.interpreter.is_some(), || {
+            self.raw_section("text").is_some()
+        })
     }
 
     /// The address at which the image prefers to be loaded into memory.
@@ -306,37 +226,12 @@ impl<'data> ElfObject<'data> {
 
     /// Determines whether this object contains stack unwinding information.
     pub fn has_unwind_info(&self) -> bool {
-        // Both the `eh_frame` and `debug_frame` sections contain a list of CIE and FDE entries.
-        // The `eh_frame` spec mentions an explicit terminator CIE entry with length 0
-        // (https://refspecs.linuxfoundation.org/LSB_3.0.0/LSB-PDA/LSB-PDA/ehframechpt.html).
-        //
-        // Checking for presence of the section is not a strong enough indicator to determine whether
-        // this object contains unwind info, as the section may be empty and only contain the
-        // terminator entry.
-        //
-        // The section must at least contain the length (4 bytes) and the length must not be zero
-        // -> at least 5 bytes. Additionally check explicitly for the zero length terminator
-        // to deal with potential trailing bytes.
-        //
-        // The DWARF spec for the `debug_frame` does not explicitly mention such a terminator,
-        // but we can apply the same heuristic safely.
-        //
-        // See also: <https://github.com/getsentry/symbolicator/issues/2025>
-        let has_unwind_info = |name: &str| {
-            let Some((compressed, section)) = self.find_section(name) else {
-                return false;
-            };
-
-            // Let's assume a section only containing a termination marker would never be compressed
-            // and use the presence of the section as an indicator for unwind symbols.
-            if compressed {
-                return true;
-            }
-
-            section.data.len() > 4 && !section.data.starts_with(&[0, 0, 0, 0])
-        };
-
-        has_unwind_info("eh_frame") || has_unwind_info("debug_frame")
+        ["eh_frame", "debug_frame"].into_iter().any(|name| {
+            self.find_section(name)
+                .is_some_and(|(compressed, section)| {
+                    metadata::has_unwind_info(compressed, &section.data)
+                })
+        })
     }
 
     /// Determines whether this object contains embedded source.
@@ -412,57 +307,19 @@ impl<'data> ElfObject<'data> {
 
     /// Locates and reads a section in an ELF binary.
     fn find_section(&self, name: &str) -> Option<(bool, DwarfSection<'data>)> {
-        for header in &self.elf.section_headers {
-            // The section type is usually SHT_PROGBITS, but some compilers also use
-            // SHT_X86_64_UNWIND and SHT_MIPS_DWARF. We apply the same approach as elfutils,
-            // matching against SHT_NOBITS, instead.
-            if header.sh_type == elf::section_header::SHT_NOBITS {
-                continue;
-            }
-
-            if let Some(section_name) = self.elf.shdr_strtab.get(header.sh_name) {
-                let offset = header.sh_offset as usize;
-                if offset == 0 {
-                    // We're defensive here. On darwin, dsymutil leaves phantom section headers
-                    // while stripping their data from the file by setting their offset to 0. We
-                    // know that no section can start at an absolute file offset of zero, so we can
-                    // safely skip them in case similar things happen on linux.
-                    continue;
-                }
-
-                if section_name.is_empty() {
-                    continue;
-                }
-
-                // Before SHF_COMPRESSED was a thing, compressed sections were prefixed with `.z`.
-                // Support this as an override to the flag.
-                let (compressed, section_name) = match section_name.strip_prefix(".z") {
-                    Some(name) => (true, name),
-                    None => match section_name.strip_prefix('.') {
-                        Some(name) => (header.sh_flags & SHF_COMPRESSED != 0, name),
-                        // We expect any section we look for to actually start with a `.`.
-                        None => continue,
-                    },
-                };
-
-                if section_name != name {
-                    continue;
-                }
-
-                let size = header.sh_size as usize;
-                let data = &self.data.get(offset..)?.get(..size)?;
-                let section = DwarfSection {
-                    data: Cow::Borrowed(data),
-                    address: header.sh_addr,
-                    offset: header.sh_offset,
-                    align: header.sh_addralign,
-                };
-
-                return Some((compressed, section));
-            }
-        }
-
-        None
+        let (compressed, header) =
+            metadata::find_section(&self.elf.section_headers, &self.elf.shdr_strtab, name)?;
+        let data = self
+            .data
+            .get(header.sh_offset as usize..)?
+            .get(..header.sh_size as usize)?;
+        let section = DwarfSection {
+            data: Cow::Borrowed(data),
+            address: header.sh_addr,
+            offset: header.sh_offset,
+            align: header.sh_addralign,
+        };
+        Some((compressed, section))
     }
 
     /// Searches for a GNU build identifier node in an ELF file.
@@ -474,61 +331,21 @@ impl<'data> ElfObject<'data> {
         // First, search the note program headers (PT_NOTE) for a NT_GNU_BUILD_ID.
         // We swallow all errors during this process and simply fall back to the
         // next method below.
-        let mut notes = self.elf.iter_note_headers(self.data);
-        while let Some(Ok(note)) = notes.next() {
-            if note.n_type == elf::note::NT_GNU_BUILD_ID {
-                return Some(note.desc);
-            }
+        if let Some(id) = metadata::build_id(self.elf.iter_note_headers(self.data)) {
+            return Some(id);
         }
 
         // Some old linkers or compilers might not output the above PT_NOTE headers.
         // In that case, search for a note section (SHT_NOTE). We are looking for a
         // note within the ".note.gnu.build-id" section. Again, swallow all errors
         // and fall through if reading the section is not possible.
-        let mut notes = self.elf.iter_note_sections(self.data, ".note.gnu.build-id");
-        while let Some(Ok(note)) = notes.next() {
-            if note.n_type == elf::note::NT_GNU_BUILD_ID {
-                return Some(note.desc);
-            }
+        if let Some(id) = metadata::build_id(self.elf.iter_note_sections(self.data)) {
+            return Some(id);
         }
 
-        const PT_SCE_DYNLIBDATA: u32 = 0x61000000;
-
-        for ph in &self.elf.program_headers {
-            if ph.p_type == PT_SCE_DYNLIBDATA && ph.p_filesz >= 20 {
-                let offset = ph.p_offset as usize;
-                return self.data.get(offset..offset.saturating_add(20));
-            }
-        }
-
-        None
-    }
-
-    /// Converts an ELF object identifier into a `DebugId`.
-    ///
-    /// The identifier data is first truncated or extended to match 16 byte size of
-    /// Uuids. If the data is declared in little endian, the first three Uuid fields
-    /// are flipped to match the big endian expected by the breakpad processor.
-    ///
-    /// The `DebugId::appendix` field is always `0` for ELF.
-    fn compute_debug_id(&self, identifier: &[u8]) -> DebugId {
-        // Make sure that we have exactly UUID_SIZE bytes available
-        let mut data = [0; UUID_SIZE];
-        let len = std::cmp::min(identifier.len(), UUID_SIZE);
-        data[0..len].copy_from_slice(&identifier[0..len]);
-
-        if self.elf.ctx.le.is_little() {
-            // The file ELF file targets a little endian architecture. Convert to
-            // network byte order (big endian) to match the Breakpad processor's
-            // expectations. For big endian object files, this is not needed.
-            data[0..4].reverse(); // uuid field 1
-            data[4..6].reverse(); // uuid field 2
-            data[6..8].reverse(); // uuid field 3
-        }
-
-        Uuid::from_slice(&data)
-            .map(DebugId::from_uuid)
-            .unwrap_or_default()
+        let offset =
+            usize::try_from(metadata::sce_build_id_offset(&self.elf.program_headers)?).ok()?;
+        self.data.get(offset..)?.get(..metadata::SCE_BUILD_ID_SIZE)
     }
 }
 

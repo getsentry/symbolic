@@ -3,8 +3,8 @@ use core::cmp;
 use goblin::container::Ctx;
 use goblin::elf::note::{NoteDataIterator, NoteIterator};
 use goblin::elf::{self, Header, ProgramHeader, SectionHeader, Symtab};
-use goblin::strtab::Strtab;
 use scroll::Pread;
+use symbolic_debuginfo_common::elf::{self as metadata, LazyStrtab};
 
 use super::ElfError;
 
@@ -309,14 +309,11 @@ impl<'data> Elf<'data> {
         NoteIterator { iters, index: 0 }
     }
 
-    pub fn iter_note_sections(&self, data: &'data [u8], section_name: &str) -> NoteIterator<'data> {
+    pub fn iter_note_sections(&self, data: &'data [u8]) -> NoteIterator<'data> {
         let iters = self
             .section_headers
             .iter()
-            .filter(|header| {
-                header.sh_type == elf::section_header::SHT_NOTE
-                    && self.shdr_strtab.get(header.sh_name) == Some(section_name)
-            })
+            .filter(|header| metadata::is_build_id_section(header, &self.shdr_strtab))
             .map(|header| {
                 let offset = header.sh_offset as usize;
                 NoteDataIterator {
@@ -329,38 +326,5 @@ impl<'data> Elf<'data> {
             .collect();
 
         NoteIterator { iters, index: 0 }
-    }
-}
-
-/// Similar to [`Strtab`] but is lazily parsed.
-#[derive(Default)]
-pub struct LazyStrtab<'a>(Strtab<'a>);
-
-impl<'a> LazyStrtab<'a> {
-    /// Creates a string table over `data[offset..offset + len]` without pre-parsing it.
-    ///
-    /// `Strtab::parse` allocates an index entry per string up front. Section headers can point several
-    /// string tables at the same bytes, so pre-parsing lets a small file allocate many times its size.
-    pub fn new(
-        data: &'a [u8],
-        offset: usize,
-        len: usize,
-        delim: u8,
-    ) -> goblin::error::Result<Self> {
-        offset
-            .checked_add(len)
-            .and_then(|end| data.get(offset..end))
-            .map(|bytes| Strtab::new(bytes, delim))
-            .ok_or_else(|| goblin::error::Error::Malformed("string table out of bounds".into()))
-            .map(Self)
-    }
-
-    /// Looks up the string at `offset` in the string table.
-    pub fn get(&self, offset: usize) -> Option<&'a str> {
-        #[expect(
-            deprecated,
-            reason = "`Strtab::get_at` only works on pre-parsed tables, and `get_unsafe` panics on invalid UTF-8."
-        )]
-        self.0.get(offset)?.ok()
     }
 }

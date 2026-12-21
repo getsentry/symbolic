@@ -13,11 +13,12 @@ rust-version.workspace = true
 all-features = true
 
 [features]
-macho = ["dep:goblin", "dep:symbolic-common"]
+elf = ["dep:goblin", "goblin/elf32", "goblin/elf64", "goblin/endian_fd", "dep:symbolic-common"]
+macho = ["dep:goblin", "goblin/mach32", "goblin/mach64", "dep:symbolic-common"]
 pdb = ["dep:pdb2", "dep:symbolic-common"]
 
 [dependencies]
-goblin = { workspace = true, optional = true, features = ["mach32", "mach64", "std"] }
+goblin = { workspace = true, optional = true, features = ["std"] }
 pdb2 = { workspace = true, optional = true }
 symbolic-common = { version = "14.0.0-alpha.9", path = "../symbolic-common", optional = true }
 serde = { workspace = true }

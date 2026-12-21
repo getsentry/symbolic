@@ -29,7 +29,7 @@ impl<R: ReadAt> Archive<R> {
         let prefix = utils::parse_prefix(&reader)?;
         let inner = match Archive::peek(&prefix) {
             FileFormat::MachO => ArchiveInner::MachO(MachArchive::parse(reader, &prefix)?),
-            FileFormat::Pdb => ArchiveInner::Single(FileFormat::Pdb),
+            format @ (FileFormat::Elf | FileFormat::Pdb) => ArchiveInner::Single(format),
             _ => return Err(io::ErrorKind::Unsupported.into()),
         };
         Ok(Self(inner))
