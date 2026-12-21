@@ -68,6 +68,9 @@ static BUNDLE_VERSION: u32 = 2;
 /// Relative path to the manifest file in the bundle file.
 static MANIFEST_PATH: &str = "manifest.json";
 
+/// Maximum decompressed size of the manifest file in the bundle file.
+static MAX_MANIFEST_SIZE: u64 = 64 * 1024 * 1024;
+
 /// Path at which files will be written into the bundle.
 static FILES_PATH: &str = "files";
 
@@ -570,6 +573,24 @@ struct SourceBundleManifest {
     pub attributes: BTreeMap<String, String>,
 }
 
+/// Reads and parses the manifest, rejecting it if its decompressed size
+/// exceeds `max_size`.
+fn parse_manifest(
+    manifest_file: impl Read,
+    max_size: u64,
+) -> Result<SourceBundleManifest, SourceBundleError> {
+    let mut manifest_bytes = Vec::new();
+    manifest_file
+        .take(max_size + 1)
+        .read_to_end(&mut manifest_bytes)
+        .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadManifest, e))?;
+    if manifest_bytes.len() as u64 > max_size {
+        return Err(SourceBundleErrorKind::BadManifest.into());
+    }
+    serde_json::from_slice(&manifest_bytes)
+        .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadManifest, e))
+}
+
 struct SourceBundleIndex<'data> {
     manifest: SourceBundleManifest,
     indexed_files: HashMap<FileKey<'data>, Arc<String>>,
@@ -582,8 +603,10 @@ impl<'data> SourceBundleIndex<'data> {
         let manifest_file = archive
             .by_name("manifest.json")
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
-        let manifest: SourceBundleManifest = serde_json::from_reader(manifest_file)
-            .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadManifest, e))?;
+        if manifest_file.size() > MAX_MANIFEST_SIZE {
+            return Err(SourceBundleErrorKind::BadManifest.into());
+        }
+        let manifest = parse_manifest(manifest_file, MAX_MANIFEST_SIZE)?;
 
         let files = &manifest.files;
         let mut indexed_files = HashMap::with_capacity(files.len());
@@ -2125,6 +2148,17 @@ mod tests {
             .unwrap();
 
         assert!(!written);
+    }
+
+    #[test]
+    fn test_manifest_size_limit() {
+        // The trailing space makes the manifest one byte longer than the
+        // JSON value itself, so the size check is what rejects it below.
+        let manifest = br#"{"files":{}} "#;
+        assert!(parse_manifest(&manifest[..], manifest.len() as u64).is_ok());
+
+        let err = parse_manifest(&manifest[..], manifest.len() as u64 - 1).unwrap_err();
+        assert!(matches!(err.kind(), SourceBundleErrorKind::BadManifest));
     }
 
     #[test]
