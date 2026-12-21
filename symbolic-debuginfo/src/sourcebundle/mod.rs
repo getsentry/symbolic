@@ -1266,7 +1266,7 @@ where
     where
         S: AsRef<str>,
     {
-        let full_path = &self.file_path(&sanitize_bundle_path(path.as_ref()));
+        let full_path = &self.file_path(path.as_ref());
         self.manifest.files.contains_key(full_path)
     }
 
@@ -1312,7 +1312,7 @@ where
     {
         let mut file_reader = Utf8Reader::new(file);
 
-        let full_path = self.file_path(&sanitize_bundle_path(path.as_ref()));
+        let full_path = self.file_path(path.as_ref());
         let unique_path = self.unique_path(full_path);
 
         self.writer
@@ -1535,9 +1535,9 @@ where
         Ok(writer)
     }
 
-    /// Returns the full path for a file within the source bundle.
+    /// Returns the full, sanitized path for a file within the source bundle.
     fn file_path(&self, path: &str) -> String {
-        format!("{FILES_PATH}/{path}")
+        format!("{FILES_PATH}/{}", sanitize_bundle_path(path))
     }
 
     /// Returns a unique path for a file.
