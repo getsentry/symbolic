@@ -4,7 +4,7 @@
 
 **Features**
 
-- Add `addFile` and `finish` to the `@sentry/symbolic` `SourceBundleWriter`, so a source bundle can be written file by file without parsing the debug file, and make `sanitize_bundle_path` public in `symbolic-debuginfo`. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+- Add `addFile` and `finish` to the `@sentry/symbolic` `SourceBundleWriter`, so a source bundle can be written file by file without parsing the debug file. `SourceBundleWriter::add_file` and `has_file` now sanitize the path the way `write_object` always has, so callers no longer need to. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
 
 ## 14.0.0-alpha.9
 

@@ -145,8 +145,7 @@ impl SourceBundleWriter {
         info.set_ty(di::sourcebundle::SourceFileType::Source);
         info.set_path(path.to_owned());
 
-        let bundle_path = di::sourcebundle::sanitize_bundle_path(path);
-        match self.inner.add_file(bundle_path, contents, info) {
+        match self.inner.add_file(path, contents, info) {
             Ok(()) => Ok(true),
             Err(e) if e.kind() == di::sourcebundle::SourceBundleErrorKind::ReadFailed => Ok(false),
             Err(e) => Err(e.into()),

@@ -1099,10 +1099,7 @@ impl SourceBundleManifest {
 ///
 /// This removes all special characters. The path in the bundle will mostly resemble the original
 /// path, except for unsupported components.
-///
-/// [`SourceBundleWriter::write_object`] stores each source file at this path. Callers that add
-/// files with [`SourceBundleWriter::add_file`] instead can use it to get the same layout.
-pub fn sanitize_bundle_path(path: &str) -> String {
+fn sanitize_bundle_path(path: &str) -> String {
     // Replaces every `:?[/\\]+` run with a single `/`.
     let mut sanitized = String::with_capacity(path.len());
     let mut chars = path.chars().peekable();
@@ -1269,13 +1266,18 @@ where
     where
         S: AsRef<str>,
     {
-        let full_path = &self.file_path(path.as_ref());
+        let full_path = &self.file_path(&sanitize_bundle_path(path.as_ref()));
         self.manifest.files.contains_key(full_path)
     }
 
     /// Adds a file and its info to the bundle.
     ///
     /// Only files containing valid UTF-8 are accepted.
+    ///
+    /// The file is stored at a sanitized form of `path`: backslashes become forward slashes,
+    /// repeated separators and drive-letter colons collapse into one `/`, and a leading `/` is
+    /// dropped. For example, `C:\src\main.cpp` is stored at `C/src/main.cpp`. Keep the original
+    /// path in [`SourceFileInfo::set_path`] so the file can be found by it.
     ///
     /// Multiple files can be added at the same path. For the first duplicate, a counter will be
     /// appended to the file name. Any subsequent duplicate increases that counter. For example:
@@ -1310,7 +1312,7 @@ where
     {
         let mut file_reader = Utf8Reader::new(file);
 
-        let full_path = self.file_path(path.as_ref());
+        let full_path = self.file_path(&sanitize_bundle_path(path.as_ref()));
         let unique_path = self.unique_path(full_path);
 
         self.writer
@@ -1483,7 +1485,6 @@ where
             };
 
             if let Some(mut source) = source {
-                let bundle_path = sanitize_bundle_path(&filename);
                 let mut info = SourceFileInfo::new();
                 info.set_ty(SourceFileType::Source);
                 info.set_path(filename.clone());
@@ -1493,11 +1494,11 @@ where
                     let mut buf = Vec::new();
                     if source.read_to_end(&mut buf).is_ok() {
                         collect_il2cpp_sources(&buf, &mut referenced_files);
-                        self.add_file_skip_read_failed(bundle_path, buf.as_slice(), info)?;
+                        self.add_file_skip_read_failed(&filename, buf.as_slice(), info)?;
                     }
                 } else {
                     // No need to aggressively consume the source here, we can use the `Read` instance.
-                    self.add_file_skip_read_failed(bundle_path, source, info)?;
+                    self.add_file_skip_read_failed(&filename, source, info)?;
                 }
             }
 
@@ -1510,12 +1511,11 @@ where
             }
 
             if let Some(source) = provider(&filename) {
-                let bundle_path = sanitize_bundle_path(&filename);
                 let mut info = SourceFileInfo::new();
                 info.set_ty(SourceFileType::Source);
                 info.set_path(filename.clone());
 
-                self.add_file_skip_read_failed(bundle_path, source, info)?;
+                self.add_file_skip_read_failed(&filename, source, info)?;
             }
         }
 
@@ -1626,6 +1626,23 @@ mod tests {
     use tempfile::NamedTempFile;
 
     #[test]
+    fn test_add_file_sanitizes_path() -> Result<(), SourceBundleError> {
+        let writer = Cursor::new(Vec::new());
+        let mut bundle = SourceBundleWriter::start(writer)?;
+
+        bundle.add_file(
+            r"C:\src\main.c",
+            &b"filecontents"[..],
+            SourceFileInfo::default(),
+        )?;
+        assert!(bundle.has_file(r"C:\src\main.c"));
+        assert!(bundle.has_file("C/src/main.c"));
+        assert!(bundle.manifest.files.contains_key("files/C/src/main.c"));
+
+        Ok(())
+    }
+
+    #[test]
     fn test_has_file() -> Result<(), SourceBundleError> {
         let writer = Cursor::new(Vec::new());
         let mut bundle = SourceBundleWriter::start(writer)?;
@@ -1687,11 +1704,7 @@ mod tests {
             let mut info = SourceFileInfo::new();
             info.set_ty(SourceFileType::Source);
             info.set_path(filename.to_string());
-            bundle.add_file_skip_read_failed(
-                sanitize_bundle_path(filename),
-                &b"somerandomdata"[..],
-                info,
-            )?;
+            bundle.add_file_skip_read_failed(filename, &b"somerandomdata"[..], info)?;
         }
 
         bundle.finish()?;
@@ -1951,11 +1964,7 @@ mod tests {
             let mut info = SourceFileInfo::new();
             info.set_ty(SourceFileType::Source);
             info.set_path(encoded_path.clone());
-            bundle.add_file(
-                sanitize_bundle_path(&encoded_path),
-                &b"embedded placeholder"[..],
-                info,
-            )?;
+            bundle.add_file(&encoded_path, &b"embedded placeholder"[..], info)?;
             bundle.finish()?;
             writer.into_inner()
         };
