@@ -1274,11 +1274,6 @@ where
     ///
     /// Only files containing valid UTF-8 are accepted.
     ///
-    /// The file is stored at a sanitized form of `path`: backslashes become forward slashes,
-    /// repeated separators and drive-letter colons collapse into one `/`, and a leading `/` is
-    /// dropped. For example, `C:\src\main.cpp` is stored at `C/src/main.cpp`. Keep the original
-    /// path in [`SourceFileInfo::set_path`] so the file can be found by it.
-    ///
     /// Multiple files can be added at the same path. For the first duplicate, a counter will be
     /// appended to the file name. Any subsequent duplicate increases that counter. For example:
     ///
