@@ -180,18 +180,16 @@ impl<'data> PortablePdbCache<'data> {
             .ok_or(CacheErrorKind::InvalidRanges)?;
 
         let aligned = align_to(rest, 8).map(|(_, rest)| rest);
-        let (string_bytes, _) = header
-            .string_bytes
-            .split_prefix_or_else(aligned, |expected, found| {
-                CacheErrorKind::UnexpectedStringBytes { expected, found }
-            })?;
+        let (rest, _) = header.string_bytes.checked_in(aligned, |expected, found| {
+            CacheErrorKind::UnexpectedStringBytes { expected, found }
+        })?;
 
         Ok(Self {
             header,
             files,
             source_locations,
             ranges,
-            string_bytes,
+            string_bytes: rest,
         })
     }
 

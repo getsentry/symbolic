@@ -1,7 +1,6 @@
+use crate::SourcePosition;
 use symbolic_debuginfo_common::UntrustedSize;
 use watto::Pod;
-
-use crate::SourcePosition;
 
 /// The magic file preamble as individual bytes.
 const SOURCEMAPCACHE_MAGIC_BYTES: [u8; 4] = *b"SMCA";

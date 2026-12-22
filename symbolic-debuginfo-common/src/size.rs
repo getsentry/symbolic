@@ -38,16 +38,20 @@ impl<T: TryInto<usize>> UntrustedSize<T> {
 }
 
 impl UntrustedSize<u32> {
-    /// Split a field at a cursor that may already be past the end of the input.
-    /// Report the declared and available lengths to the format's error constructor.
-    pub fn split_prefix_or_else<E>(
+    /// Check the declared length against the available input, preserving the full slice.
+    /// Missing input (e.g. missing alignment padding) is invalid even for an empty field.
+    pub fn checked_in<E>(
         self,
         input: Option<&[u8]>,
         error: impl FnOnce(usize, usize) -> E,
-    ) -> Result<(&[u8], &[u8]), E> {
-        input
-            .and_then(|bytes| self.split_prefix(bytes))
-            .ok_or_else(|| error(self.0 as usize, input.map_or(0, <[u8]>::len)))
+    ) -> Result<(&[u8], CheckedSize), E> {
+        let Some(bytes) = input else {
+            return Err(error(self.0 as usize, 0));
+        };
+        let size = self
+            .checked(bytes.len())
+            .map_err(|_| error(self.0 as usize, bytes.len()))?;
+        Ok((bytes, size))
     }
 }
 
@@ -141,15 +145,14 @@ mod tests {
     }
 
     #[test]
-    fn test_split_prefix_or_else() {
+    fn test_checked_in() {
         let size = UntrustedSize::from(2u32);
         let error = |expected, found| (expected, found);
-        assert_eq!(size.split_prefix_or_else(None, error), Err((2, 0)));
-        assert_eq!(size.split_prefix_or_else(Some(b"a"), error), Err((2, 1)));
-        assert_eq!(
-            size.split_prefix_or_else(Some(b"abc"), error),
-            Ok((&b"ab"[..], &b"c"[..]))
-        );
+        assert_eq!(size.checked_in(None, error), Err((2, 0)));
+        assert_eq!(size.checked_in(Some(b"a"), error), Err((2, 1)));
+        let (bytes, checked) = size.checked_in(Some(b"abc"), error).unwrap();
+        assert_eq!(bytes, b"abc");
+        assert_eq!(checked.get(), 2);
     }
 
     #[test]

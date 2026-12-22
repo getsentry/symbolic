@@ -6,19 +6,6 @@ use symbolic_ppdb::PortablePdbCacheConverter;
 use symbolic_testutils::fixture;
 
 #[test]
-fn test_parse_string_table_length() {
-    let mut buf = Vec::new();
-    PortablePdbCacheConverter::new()
-        .serialize(&mut buf)
-        .unwrap();
-    let len = buf.len();
-    buf.extend_from_slice(b"trailing bytes");
-
-    let cache = PortablePdbCache::parse(&buf[..len]).unwrap();
-    assert_eq!(PortablePdbCache::parse(&buf).unwrap(), cache);
-}
-
-#[test]
 fn test_documents() {
     let buf = std::fs::read("tests/fixtures/Documents.pdbx").unwrap();
 

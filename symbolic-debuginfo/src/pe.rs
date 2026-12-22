@@ -319,12 +319,11 @@ impl<'data> PeObject<'data> {
             if idd.data_type == 17 {
                 // See data specification:
                 // https://github.com/dotnet/runtime/blob/97ddb55e3adde20ceac579d935cef83cfe996169/docs/design/specs/PE-COFF.md#embedded-portable-pdb-debug-directory-entry-type-17
-                // The directory size includes the MPDB signature and the uncompressed size.
-                let Some(compressed_size) = idd.size_of_data.checked_sub(8) else {
+                if idd.size_of_data < 8 {
                     return Err(PeError::new(symbolic_ppdb::FormatError::from(
                         symbolic_ppdb::FormatErrorKind::InvalidLength,
                     )));
-                };
+                }
 
                 // ImageDebugDirectory.pointer_to_raw_data stores a raw offset -- not a virtual offset -- which we can use directly
                 let mut offset: usize = match parse_options.resolve_rva {
@@ -346,11 +345,13 @@ impl<'data> PeObject<'data> {
                     .gread_with(&mut offset, LE)
                     .map_err(PeError::new)?;
 
+                // 8 == the number bytes we have just read.
+                let compressed_size = idd.size_of_data as usize - 8;
+
                 return Ok(Some(PeEmbeddedPortablePDB {
                     compressed_data: self
                         .data
-                        .get(offset..)
-                        .and_then(|tail| tail.get(..compressed_size as usize))
+                        .get(offset..(offset + compressed_size))
                         .ok_or_else(|| {
                             PeError::new(symbolic_ppdb::FormatError::from(
                                 symbolic_ppdb::FormatErrorKind::InvalidBlobOffset,
@@ -498,7 +499,8 @@ impl<'data> Dwarf<'data> for PeObject<'data> {
         // Name is given without leading "."
         let sect = self.section(&format!(".{name}"))?;
         let start = sect.pointer_to_raw_data as usize;
-        let dwarf_data = self.data.get(start..)?.get(..sect.virtual_size as usize)?;
+        let end = start + (sect.virtual_size as usize);
+        let dwarf_data: &'data [u8] = self.data.get(start..end)?;
         let dwarf_sect = DwarfSection {
             // TODO: What about 64-bit PE+? Still 32 bit?
             address: u64::from(sect.virtual_address),
@@ -518,9 +520,7 @@ pub struct PeEmbeddedPortablePDB<'data> {
 }
 
 impl PeEmbeddedPortablePDB<'_> {
-    /// Returns the uncompressed size declared by the embedded Portable PDB header.
-    ///
-    /// The decoded length may differ. Apply a limit before using this value to allocate a buffer.
+    /// Returns the uncompressed size of the Portable PDB buffer.
     pub fn get_size(&self) -> usize {
         self.uncompressed_size
     }

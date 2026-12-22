@@ -78,11 +78,10 @@ impl<'data> SymCache<'data> {
         }
 
         let aligned = align_to(rest, 8).map(|(_, rest)| rest);
-        let (string_bytes, rest) = header
-            .string_bytes
-            .split_prefix_or_else(aligned, |expected, found| {
-                ErrorKind::UnexpectedStringBytes { expected, found }
-            })?;
+        let (rest, size) = header.string_bytes.checked_in(aligned, |expected, found| {
+            ErrorKind::UnexpectedStringBytes { expected, found }
+        })?;
+        let (string_bytes, rest) = rest.split_at(size.get());
 
         let mut variable_header = None;
         let mut function_variables = &[][..];
