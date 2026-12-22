@@ -84,7 +84,6 @@ pub struct MetadataStreamHeader {
     pub sorted_tables: u64,
 }
 
-// UntrustedSize<u32> is transparent over u32 and accepts every bit pattern.
 unsafe impl Pod for Header {}
 unsafe impl Pod for HeaderPart2 {}
 unsafe impl Pod for StreamHeader {}

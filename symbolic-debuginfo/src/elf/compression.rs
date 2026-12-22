@@ -35,11 +35,8 @@ impl<'data> CompressedSection<'data> {
         })
     }
 
-    pub fn decompress(self, max_size: Option<usize>) -> Option<Vec<u8>> {
-        let size = self
-            .declared_size
-            .checked(max_size.unwrap_or(usize::MAX))
-            .ok()?;
+    pub fn decompress(self, max_size: usize) -> Option<Vec<u8>> {
+        let size = self.declared_size.checked(max_size).ok()?;
         self.payload.decode(size)
     }
 }

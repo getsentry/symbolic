@@ -68,7 +68,7 @@ pub struct ElfObject<'data> {
     elf: Elf<'data>,
     data: &'data [u8],
     is_malformed: bool,
-    max_decompressed_section_size: Option<usize>,
+    max_decompressed_section_size: usize,
 }
 
 impl<'data> ElfObject<'data> {
@@ -87,7 +87,7 @@ impl<'data> ElfObject<'data> {
             elf,
             data,
             is_malformed,
-            max_decompressed_section_size: opts.max_decompressed_section_size,
+            max_decompressed_section_size: opts.max_decompressed_section_size.unwrap_or(usize::MAX),
         })
     }
 

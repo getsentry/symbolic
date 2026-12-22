@@ -12,11 +12,11 @@
 
 **Fixes**
 
-- Skip zlib-compressed ELF sections when decompression stops before the end of the stream.
+- Skip zlib-compressed ELF sections when decompression stops before the end of the stream. ([#1258](https://github.com/getsentry/symbolic/pull/1258))
 
 **Performance**
 
-- Trim unused buffer capacity when an ELF section decompresses to fewer bytes than declared.
+- Trim unused buffer capacity when an ELF section decompresses to fewer bytes than declared. ([#1258](https://github.com/getsentry/symbolic/pull/1258))
 
 ## 14.0.0-alpha.9
 
