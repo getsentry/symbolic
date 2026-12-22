@@ -5,6 +5,7 @@ pub mod raw;
 use crate::{ErrorKind, Result};
 
 use symbolic_common::Arch;
+use symbolic_debuginfo_common::UntrustedSize;
 use watto::{Pod, StringTable, align_to};
 
 /// The serialized SymCache V9 binary format.
@@ -82,12 +83,12 @@ impl<'data> SymCache<'data> {
             found: 0,
         })?;
 
-        let (string_bytes, rest) = rest.split_at_checked(header.string_bytes as usize).ok_or(
-            ErrorKind::UnexpectedStringBytes {
+        let (string_bytes, rest) = UntrustedSize::from(u64::from(header.string_bytes))
+            .split_prefix(rest)
+            .ok_or(ErrorKind::UnexpectedStringBytes {
                 expected: header.string_bytes as usize,
                 found: rest.len(),
-            },
-        )?;
+            })?;
 
         let mut variable_header = None;
         let mut function_variables = &[][..];

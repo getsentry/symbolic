@@ -9,6 +9,7 @@ use std::ops::Deref;
 use bytes::Bytes;
 use flate2::bufread::ZlibDecoder;
 use scroll::{Endian, Pread, ctx::TryFromCtx};
+use symbolic_debuginfo_common::UntrustedSize;
 
 use crate::context::Unreal4Context;
 use crate::error::{Unreal4Error, Unreal4ErrorKind};
@@ -16,6 +17,24 @@ use crate::logs::Unreal4LogEntry;
 
 /// An upper limit for the number of files in an Unreal crash.
 const MAX_FILE_COUNT: usize = 64_000;
+
+fn read_bytes<'a>(
+    data: &'a [u8],
+    offset: &mut usize,
+    declared: u32,
+) -> Result<&'a [u8], scroll::Error> {
+    let remaining = data
+        .get(*offset..)
+        .ok_or(scroll::Error::BadOffset(*offset))?;
+    let bytes = UntrustedSize::from(u64::from(declared))
+        .prefix(remaining)
+        .ok_or(scroll::Error::TooBig {
+            size: declared as usize,
+            len: remaining.len(),
+        })?;
+    *offset += bytes.len();
+    Ok(bytes)
+}
 
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct AnsiString(String);
@@ -54,7 +73,7 @@ impl TryFromCtx<'_, Endian> for AnsiString {
 
         // Read the length and data of this string
         let len = data.gread_with::<u32>(&mut offset, context)?;
-        let bytes = data.gread_with::<&[u8]>(&mut offset, len as usize)?;
+        let bytes = read_bytes(data, &mut offset, len)?;
 
         // Convert into UTF-8 and truncate the trailing zeros
         let mut string = String::from_utf8_lossy(bytes).into_owned();
@@ -95,19 +114,20 @@ impl TryFromCtx<'_, usize> for Unreal4FileMeta {
 
         let index = data.gread_with::<i32>(&mut offset, scroll::LE)? as usize;
         let file_name = data.gread_with(&mut offset, scroll::LE)?;
-        let len = data.gread_with::<i32>(&mut offset, scroll::LE)? as usize;
+        let len = data.gread_with::<i32>(&mut offset, scroll::LE)?;
+        let len = u32::try_from(len).map_err(|_| scroll::Error::BadInput {
+            size: size_of::<i32>(),
+            msg: "negative file length",
+        })?;
+        let start = file_offset + offset;
+        let bytes = read_bytes(data, &mut offset, len)?;
 
         let file_meta = Unreal4FileMeta {
             index,
             file_name,
-            offset: file_offset + offset,
-            len,
+            offset: start,
+            len: bytes.len(),
         };
-
-        // Ensure that the buffer contains enough data
-        if len > 0 {
-            data.gread_with::<&[u8]>(&mut offset, len)?;
-        }
 
         Ok((file_meta, offset))
     }
@@ -423,9 +443,24 @@ impl ExactSizeIterator for Unreal4FileIterator<'_> {}
 #[cfg(test)]
 mod tests {
     use std::{error::Error, fs::File};
+
     use symbolic_testutils::fixture;
 
     use super::*;
+
+    #[test]
+    fn test_file_meta_length() {
+        // Index 0, an empty file name, and a two-byte file followed by another byte.
+        let mut data = [0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, b'a', b'b', b'c'];
+        let (file, consumed) = Unreal4FileMeta::try_from_ctx(&data, 10).unwrap();
+        assert_eq!(file.offset, 22);
+        assert_eq!(file.len, 2);
+        assert_eq!(consumed, 14);
+        assert!(Unreal4FileMeta::try_from_ctx(&data[..13], 10).is_err());
+
+        data[8..12].copy_from_slice(&(-1i32).to_le_bytes());
+        assert!(Unreal4FileMeta::try_from_ctx(&data, 10).is_err());
+    }
 
     #[test]
     fn test_parse_empty_buffer() {

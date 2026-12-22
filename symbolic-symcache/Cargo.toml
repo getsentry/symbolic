@@ -22,6 +22,7 @@ indexmap = { workspace = true }
 hashbrown = { workspace = true }
 symbolic-common = { version = "14.0.0-alpha.9", path = "../symbolic-common" }
 symbolic-debuginfo = { version = "14.0.0-alpha.9", path = "../symbolic-debuginfo" }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.9", path = "../symbolic-debuginfo-common" }
 symbolic-il2cpp = { version = "14.0.0-alpha.9", path = "../symbolic-il2cpp", optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

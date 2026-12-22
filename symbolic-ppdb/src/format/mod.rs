@@ -207,9 +207,8 @@ impl<'data> PortablePdb<'data> {
 
         // TODO: verify major/minor version
         // TODO: verify reserved
-        let version_length = header.version_length as usize;
-        let version_buf = rest
-            .get(..version_length)
+        let (version_buf, streams_buf) = UntrustedSize::from(u64::from(header.version_length))
+            .split_prefix(rest)
             .ok_or(FormatErrorKind::InvalidLength)?;
         let version_buf = version_buf
             .split(|c| *c == 0)
@@ -218,8 +217,6 @@ impl<'data> PortablePdb<'data> {
         let version = std::str::from_utf8(version_buf)
             .map_err(|e| FormatError::new(FormatErrorKind::InvalidVersionString, e))?;
 
-        // We already know that buf is long enough.
-        let streams_buf = &rest[version_length..];
         let (header2, mut streams_buf) =
             raw::HeaderPart2::ref_from_prefix(streams_buf).ok_or(FormatErrorKind::InvalidHeader)?;
 
@@ -263,9 +260,10 @@ impl<'data> PortablePdb<'data> {
                 .ok_or(FormatErrorKind::InvalidLength)?;
 
             let offset = header.offset as usize;
-            let size = header.size as usize;
+            let size = UntrustedSize::from(u64::from(header.size));
             let stream_buf = buf
-                .get(offset..offset + size)
+                .get(offset..)
+                .and_then(|tail| size.prefix(tail))
                 .ok_or(FormatErrorKind::InvalidLength)?;
 
             match name {

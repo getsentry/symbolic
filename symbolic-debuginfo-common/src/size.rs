@@ -1,7 +1,7 @@
 /// A byte count declared in a file, before applying a caller's limit.
 ///
-/// Call [`Self::prefix`] to borrow input or [`Self::checked`] to obtain a
-/// size for an allocation.
+/// Use [`Self::prefix`] or [`Self::split_prefix`] to borrow input, or
+/// [`Self::checked`] to obtain a size for an allocation.
 ///
 /// ```compile_fail
 /// use symbolic_debuginfo_common::UntrustedSize;
@@ -20,7 +20,12 @@ impl UntrustedSize {
 
     /// Borrow the declared prefix if it fits in the input.
     pub fn prefix(self, bytes: &[u8]) -> Option<&[u8]> {
-        bytes.get(..usize::try_from(self.0).ok()?)
+        self.split_prefix(bytes).map(|(prefix, _)| prefix)
+    }
+
+    /// Split the input into the declared prefix and the remaining bytes.
+    pub fn split_prefix(self, bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+        bytes.split_at_checked(usize::try_from(self.0).ok()?)
     }
 }
 
@@ -76,5 +81,16 @@ mod tests {
         assert_eq!(UntrustedSize::from(2).prefix(b"abc"), Some(&b"ab"[..]));
         assert!(UntrustedSize::from(4).prefix(b"abc").is_none());
         assert!(UntrustedSize::from(u64::MAX).prefix(b"abc").is_none());
+    }
+
+    #[test]
+    fn test_split_prefix() {
+        let bytes = &b"abc"[..];
+        for len in 0..=bytes.len() {
+            let size = UntrustedSize::from(len as u64);
+            assert_eq!(size.split_prefix(bytes), Some(bytes.split_at(len)));
+        }
+        assert!(UntrustedSize::from(4).split_prefix(bytes).is_none());
+        assert!(UntrustedSize::from(u64::MAX).split_prefix(bytes).is_none());
     }
 }
