@@ -179,25 +179,19 @@ impl<'data> PortablePdbCache<'data> {
         let (ranges, rest) = raw::Range::slice_from_prefix(rest, header.num_ranges as usize)
             .ok_or(CacheErrorKind::InvalidRanges)?;
 
-        let (_, rest) = align_to(rest, 8).ok_or(CacheErrorKind::UnexpectedStringBytes {
-            expected: header.string_bytes as usize,
-            found: 0,
-        })?;
-
-        if rest.len() < header.string_bytes as usize {
-            return Err(CacheErrorKind::UnexpectedStringBytes {
-                expected: header.string_bytes as usize,
-                found: rest.len(),
-            }
-            .into());
-        }
+        let aligned = align_to(rest, 8).map(|(_, rest)| rest);
+        let (string_bytes, _) = header
+            .string_bytes
+            .split_prefix_or_else(aligned, |expected, found| {
+                CacheErrorKind::UnexpectedStringBytes { expected, found }
+            })?;
 
         Ok(Self {
             header,
             files,
             source_locations,
             ranges,
-            string_bytes: rest,
+            string_bytes,
         })
     }
 

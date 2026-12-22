@@ -1,5 +1,7 @@
-use crate::SourcePosition;
+use symbolic_debuginfo_common::UntrustedSize;
 use watto::Pod;
+
+use crate::SourcePosition;
 
 /// The magic file preamble as individual bytes.
 const SOURCEMAPCACHE_MAGIC_BYTES: [u8; 4] = *b"SMCA";
@@ -38,7 +40,7 @@ pub struct Header {
     pub num_line_offsets: u32,
 
     /// The total number of bytes in the string table.
-    pub string_bytes: u32,
+    pub string_bytes: UntrustedSize<u32>,
 
     /// Some reserved space in the header for future extensions that would not require a
     /// completely new parsing method.

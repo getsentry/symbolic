@@ -267,7 +267,7 @@ impl SourceMapCacheWriter {
             num_mappings: self.mappings.len() as u32,
             num_files: self.files.len() as u32,
             num_line_offsets: self.line_offsets.len() as u32,
-            string_bytes: string_bytes.len() as u32,
+            string_bytes: string_bytes.len().try_into()?,
             _reserved: [0; 8],
         };
 

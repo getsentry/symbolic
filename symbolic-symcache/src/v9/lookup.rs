@@ -517,7 +517,7 @@ mod tests {
             num_functions: 1,
             num_source_locations: 3,
             num_ranges: 1,
-            string_bytes: 0,
+            string_bytes: 0u32.into(),
             variable_header: 0,
             _reserved: [0; 14],
         };

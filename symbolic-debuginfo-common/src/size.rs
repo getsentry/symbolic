@@ -1,4 +1,5 @@
 use std::fmt;
+use std::io;
 
 /// A byte count declared in a file, before applying a caller's limit.
 ///
@@ -36,9 +37,34 @@ impl<T: TryInto<usize>> UntrustedSize<T> {
     }
 }
 
+impl UntrustedSize<u32> {
+    /// Split a field at a cursor that may already be past the end of the input.
+    /// Report the declared and available lengths to the format's error constructor.
+    pub fn split_prefix_or_else<E>(
+        self,
+        input: Option<&[u8]>,
+        error: impl FnOnce(usize, usize) -> E,
+    ) -> Result<(&[u8], &[u8]), E> {
+        input
+            .and_then(|bytes| self.split_prefix(bytes))
+            .ok_or_else(|| error(self.0 as usize, input.map_or(0, <[u8]>::len)))
+    }
+}
+
 impl<T> From<T> for UntrustedSize<T> {
     fn from(size: T) -> Self {
         Self(size)
+    }
+}
+
+// Cache writers serialize the same headers that the parsers borrow.
+impl TryFrom<usize> for UntrustedSize<u32> {
+    type Error = io::Error;
+
+    fn try_from(size: usize) -> io::Result<Self> {
+        u32::try_from(size)
+            .map(Self)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "byte count exceeds u32::MAX"))
     }
 }
 
@@ -112,6 +138,29 @@ mod tests {
         assert!(UntrustedSize::from(4u32).prefix(bytes).is_none());
         assert!(UntrustedSize::from(-1i32).prefix(bytes).is_none());
         assert!(UntrustedSize::from(u64::MAX).prefix(bytes).is_none());
+    }
+
+    #[test]
+    fn test_split_prefix_or_else() {
+        let size = UntrustedSize::from(2u32);
+        let error = |expected, found| (expected, found);
+        assert_eq!(size.split_prefix_or_else(None, error), Err((2, 0)));
+        assert_eq!(size.split_prefix_or_else(Some(b"a"), error), Err((2, 1)));
+        assert_eq!(
+            size.split_prefix_or_else(Some(b"abc"), error),
+            Ok((&b"ab"[..], &b"c"[..]))
+        );
+    }
+
+    #[test]
+    fn test_u32_from_usize() {
+        assert_eq!(
+            UntrustedSize::<u32>::try_from(42usize).unwrap(),
+            UntrustedSize::from(42u32)
+        );
+        if let Some(size) = (u32::MAX as usize).checked_add(1) {
+            assert!(UntrustedSize::<u32>::try_from(size).is_err());
+        }
     }
 
     #[test]

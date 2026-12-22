@@ -10,7 +10,7 @@ use smallvec::SmallVec;
 use thiserror::Error;
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId};
-use symbolic_debuginfo_common::{UntrustedSize, macho};
+use symbolic_debuginfo_common::macho;
 
 use crate::ParseObjectOptions;
 use crate::base::*;
@@ -428,7 +428,9 @@ impl<'data> Dwarf<'data> for MachObject<'data> {
             true => data,
             false => {
                 let start = usize::try_from(offset).ok()?;
-                UntrustedSize::from(header.size).prefix(self.data.get(start..)?)?
+                let len = usize::try_from(header.size).ok()?;
+                let end = start.checked_add(len)?;
+                self.data.get(start..end)?
             }
         };
 

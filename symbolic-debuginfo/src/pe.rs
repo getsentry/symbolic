@@ -11,7 +11,6 @@ use scroll::{LE, Pread};
 use thiserror::Error;
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId};
-use symbolic_debuginfo_common::UntrustedSize;
 
 use crate::ParseObjectOptions;
 use crate::base::*;
@@ -326,7 +325,6 @@ impl<'data> PeObject<'data> {
                         symbolic_ppdb::FormatErrorKind::InvalidLength,
                     )));
                 };
-                let compressed_size = UntrustedSize::from(u64::from(compressed_size));
 
                 // ImageDebugDirectory.pointer_to_raw_data stores a raw offset -- not a virtual offset -- which we can use directly
                 let mut offset: usize = match parse_options.resolve_rva {
@@ -352,7 +350,7 @@ impl<'data> PeObject<'data> {
                     compressed_data: self
                         .data
                         .get(offset..)
-                        .and_then(|tail| compressed_size.prefix(tail))
+                        .and_then(|tail| tail.get(..compressed_size as usize))
                         .ok_or_else(|| {
                             PeError::new(symbolic_ppdb::FormatError::from(
                                 symbolic_ppdb::FormatErrorKind::InvalidBlobOffset,
@@ -500,8 +498,7 @@ impl<'data> Dwarf<'data> for PeObject<'data> {
         // Name is given without leading "."
         let sect = self.section(&format!(".{name}"))?;
         let start = sect.pointer_to_raw_data as usize;
-        let size = UntrustedSize::from(u64::from(sect.virtual_size));
-        let dwarf_data = size.prefix(self.data.get(start..)?)?;
+        let dwarf_data = self.data.get(start..)?.get(..sect.virtual_size as usize)?;
         let dwarf_sect = DwarfSection {
             // TODO: What about 64-bit PE+? Still 32 bit?
             address: u64::from(sect.virtual_address),

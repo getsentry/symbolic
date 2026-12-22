@@ -13,6 +13,7 @@
 **Fixes**
 
 - Skip zlib-compressed ELF sections when decompression stops before the end of the stream.
+- Return an error when a SymCache, SourceMapCache or Portable PDB cache string table is too large for its 32-bit length field.
 
 **Performance**
 

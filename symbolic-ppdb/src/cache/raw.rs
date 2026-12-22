@@ -1,4 +1,5 @@
 use symbolic_common::DebugId;
+use symbolic_debuginfo_common::UntrustedSize;
 use watto::Pod;
 
 /// The magic file preamble as individual bytes.
@@ -26,7 +27,7 @@ pub(crate) struct Header {
     /// The number of ranges/source locations contained in the cache file.
     pub(crate) num_ranges: u32,
     /// Total number of bytes used for string data.
-    pub(crate) string_bytes: u32,
+    pub(crate) string_bytes: UntrustedSize<u32>,
     /// Some reserved space in the header for future extensions that would not require a
     /// completely new parsing method.
     pub(crate) _reserved: [u8; 16],

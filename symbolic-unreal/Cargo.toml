@@ -28,7 +28,6 @@ flate2 = { workspace = true }
 regex = { workspace = true }
 scroll = { workspace = true, features = ["derive"] }
 serde = { workspace = true, optional = true }
-symbolic-debuginfo-common = { version = "=14.0.0-alpha.9", path = "../symbolic-debuginfo-common" }
 thiserror = { workspace = true }
 time = { workspace = true }
 

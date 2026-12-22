@@ -1,5 +1,4 @@
 use symbolic_common::AsSelf;
-use symbolic_debuginfo_common::UntrustedSize;
 use watto::{align_to, Pod, StringTable};
 
 use crate::{ScopeLookupResult, SourcePosition};
@@ -137,9 +136,7 @@ impl<'data> SourceMapCache<'data> {
                 .ok_or(Error::LineOffsets)?;
 
         let (_, buf) = align_to(buf, 8).ok_or(Error::StringBytes)?;
-        let string_bytes = UntrustedSize::from(u64::from(header.string_bytes))
-            .prefix(buf)
-            .ok_or(Error::StringBytes)?;
+        let string_bytes = header.string_bytes.prefix(buf).ok_or(Error::StringBytes)?;
 
         Ok(Self {
             header,

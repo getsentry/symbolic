@@ -7,6 +7,7 @@ use std::fmt;
 use watto::Pod;
 
 use symbolic_common::DebugId;
+use symbolic_debuginfo_common::UntrustedSize;
 
 /// The current [`Header::variable_header`] version.
 ///
@@ -49,7 +50,7 @@ pub struct Header {
     /// Number of included [`Range`]s.
     pub num_ranges: u32,
     /// Total number of bytes used for string data.
-    pub string_bytes: u32,
+    pub string_bytes: UntrustedSize<u32>,
 
     /// Version of the optional [`VariableHeader`].
     ///

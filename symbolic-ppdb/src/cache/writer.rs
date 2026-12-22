@@ -83,7 +83,7 @@ impl PortablePdbCacheConverter {
 
             num_files,
             num_ranges,
-            string_bytes: string_bytes.len() as u32,
+            string_bytes: string_bytes.len().try_into()?,
             _reserved: [0; 16],
         };
 

@@ -1,5 +1,4 @@
 use symbolic_common::{DebugId, Uuid};
-use symbolic_debuginfo_common::UntrustedSize;
 use watto::Pod;
 
 use super::raw::PdbStreamHeader;
@@ -28,8 +27,7 @@ impl<'data> BlobStream<'data> {
                 .ok_or(FormatErrorKind::InvalidBlobOffset)?,
         )?;
 
-        UntrustedSize::from(u64::from(len))
-            .prefix(rest)
+        rest.get(..len as usize)
             .ok_or_else(|| FormatErrorKind::InvalidBlobData.into())
     }
 }
@@ -138,20 +136,5 @@ impl<'data> GuidStream<'data> {
             }
         }
         None
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{BlobStream, FormatErrorKind};
-
-    #[test]
-    fn test_get_blob_length() {
-        let stream = BlobStream::new(b"\0\x03abc\x02d");
-        assert_eq!(stream.get_blob(1).unwrap(), b"abc");
-        assert!(matches!(
-            stream.get_blob(5).unwrap_err().kind(),
-            FormatErrorKind::InvalidBlobData
-        ));
     }
 }

@@ -718,7 +718,7 @@ impl<'a> SymCacheConverter<'a> {
             num_functions,
             num_source_locations,
             num_ranges,
-            string_bytes: string_bytes.len() as u32,
+            string_bytes: string_bytes.len().try_into()?,
             variable_header: match self.collect_variables {
                 true => v9::raw::VARIABLE_HEADER_VERSION,
                 false => 0,
