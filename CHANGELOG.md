@@ -10,6 +10,10 @@
 
 - Add `SourceBundleWriter.addFile` and `finish` to `@sentry/symbolic`. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
 
+**Performance**
+
+- Trim unused buffer capacity when an ELF section decompresses to fewer bytes than declared.
+
 ## 14.0.0-alpha.9
 
 **Features**
