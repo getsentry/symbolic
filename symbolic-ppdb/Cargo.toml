@@ -21,8 +21,8 @@ flate2 = { workspace = true }
 indexmap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-symbolic-common = { version = "14.0.0-alpha.9", path = "../symbolic-common" }
-symbolic-debuginfo-common = { version = "=14.0.0-alpha.9", path = "../symbolic-debuginfo-common" }
+symbolic-common = { version = "14.0.0-alpha.10", path = "../symbolic-common" }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.10", path = "../symbolic-debuginfo-common" }
 thiserror = { workspace = true }
 uuid = { workspace = true }
 watto = { workspace = true }
