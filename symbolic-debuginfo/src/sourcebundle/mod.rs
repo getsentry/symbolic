@@ -922,7 +922,7 @@ struct SourceEntry<'a, R: Read> {
 }
 
 impl<'a, R: Read> SourceEntry<'a, R> {
-    fn new(
+    fn try_new(
         file: zip::read::ZipFile<'a, R>,
         max_size: Option<usize>,
     ) -> Result<Self, SourceBundleError> {
@@ -985,7 +985,7 @@ impl SourceBundleDebugSession<'_> {
             .by_name(zip_path)
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
 
-        SourceEntry::new(file, max_size)?.read()
+        SourceEntry::try_new(file, max_size)?.read()
     }
 
     /// Looks up a source file descriptor.

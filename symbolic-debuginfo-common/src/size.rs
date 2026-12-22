@@ -11,12 +11,6 @@
 #[derive(Clone, Copy, Debug)]
 pub struct UntrustedSize(u64);
 
-impl From<u64> for UntrustedSize {
-    fn from(size: u64) -> Self {
-        Self(size)
-    }
-}
-
 impl UntrustedSize {
     /// Check the caller's limit and Rust's maximum byte buffer size.
     pub fn checked(self, max: usize) -> Option<CheckedSize> {
@@ -27,6 +21,12 @@ impl UntrustedSize {
     /// Borrow the declared prefix if it fits in the input.
     pub fn prefix(self, bytes: &[u8]) -> Option<&[u8]> {
         bytes.get(..usize::try_from(self.0).ok()?)
+    }
+}
+
+impl From<u64> for UntrustedSize {
+    fn from(size: u64) -> Self {
+        Self(size)
     }
 }
 

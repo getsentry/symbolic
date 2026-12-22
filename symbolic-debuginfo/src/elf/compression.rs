@@ -11,11 +11,6 @@ pub struct CompressedSection<'data> {
     payload: Payload<'data>,
 }
 
-enum Payload<'data> {
-    Zlib(&'data [u8]),
-    Zstd(&'data [u8]),
-}
-
 impl<'data> CompressedSection<'data> {
     pub fn parse(data: &'data [u8], ctx: Ctx) -> Option<Self> {
         if let Some(data) = data.strip_prefix(b"ZLIB") {
@@ -44,6 +39,11 @@ impl<'data> CompressedSection<'data> {
         let size = self.declared_size.checked(max_size.unwrap_or(usize::MAX))?;
         self.payload.decode(size)
     }
+}
+
+enum Payload<'data> {
+    Zlib(&'data [u8]),
+    Zstd(&'data [u8]),
 }
 
 impl Payload<'_> {
