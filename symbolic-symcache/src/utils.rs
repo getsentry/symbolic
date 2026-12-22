@@ -1,3 +1,5 @@
+use watto::Pod;
+
 /// Macro which makes it safer and easier to use a tagged union in a symcache.
 macro_rules! tagged_union {
     (
@@ -124,3 +126,87 @@ macro_rules! tagged_union {
     };
 }
 pub(crate) use tagged_union;
+
+pub struct Reader<'data> {
+    buf: &'data [u8],
+    offset: usize,
+}
+
+impl<'data> Reader<'data> {
+    /// Creates a new reader over `buf`.
+    pub fn new(buf: &'data [u8]) -> Self {
+        Self { buf, offset: 0 }
+    }
+
+    /// Returns the current position.
+    pub fn position(&self) -> usize {
+        self.offset
+    }
+
+    /// Returns the size of the underlying buffer.
+    pub fn len(&self) -> usize {
+        self.buf.len()
+    }
+
+    /// Skips `alignment` padding.
+    ///
+    /// The reader pendant to [`watto::Writer::align_to`].
+    pub fn align_to(&mut self, alignment: usize) -> Option<()> {
+        let offset = self.position().checked_next_multiple_of(alignment)?;
+        if offset > self.buf.len() {
+            return None;
+        }
+        self.offset = offset;
+        Some(())
+    }
+
+    /// Reads a [`Pod`] from the current position and advances the reader.
+    pub fn read<T: Pod>(&mut self) -> Option<&'data T> {
+        let (value, _) = T::ref_from_prefix(&self.buf[self.offset..])?;
+        self.offset += size_of::<T>();
+        Some(value)
+    }
+
+    /// Reads a slice from the current position and advances the reader.
+    pub fn read_slice<T: Pod>(&mut self, len: usize) -> Option<&'data [T]> {
+        const { assert!(size_of::<T>() > 0) };
+        let (values, _) = T::slice_from_prefix(&self.buf[self.offset..], len)?;
+        self.offset += size_of_val(values);
+        Some(values)
+    }
+
+    /// Convenience method which combines [`Self::align_to`] with [`Self::read_slice`].
+    pub fn read_slice_aligned<T: Pod>(&mut self, align: usize, count: u32) -> Option<&'data [T]> {
+        self.align_to(align)?;
+        self.read_slice(count as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_reader() {
+        #[repr(align(8))]
+        struct Aligned([u32; 4]);
+
+        // Offset the buffer by four bytes so 'file' and pointer alignment differ.
+        let storage = Aligned([0, 1, 2, 3]);
+        let data = &storage.0[1..];
+        let mut reader = Reader::new(data.as_bytes());
+        assert_eq!(reader.len(), 12);
+        assert_eq!(reader.read::<u32>(), Some(&1));
+        assert_eq!(reader.position(), 4);
+
+        assert!(reader.align_to(0).is_none());
+        assert!(reader.align_to(16).is_none());
+        assert!(reader.read_slice::<u32>(usize::MAX).is_none());
+        assert_eq!(reader.position(), 4);
+
+        assert_eq!(reader.read_slice_aligned::<u32>(8, 1), Some(&data[2..]));
+        assert_eq!(reader.position(), reader.len());
+        assert!(reader.read::<u8>().is_none());
+        assert_eq!(reader.read_slice::<u8>(0), Some([].as_slice()));
+    }
+}
