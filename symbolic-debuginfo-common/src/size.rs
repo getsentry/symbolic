@@ -40,17 +40,13 @@ impl<T: TryInto<usize>> UntrustedSize<T> {
 impl UntrustedSize<u32> {
     /// Check the declared length against the available input, preserving the full slice.
     /// Missing input (e.g. missing alignment padding) is invalid even for an empty field.
-    pub fn checked_in<E>(
-        self,
-        input: Option<&[u8]>,
-        error: impl FnOnce(usize, usize) -> E,
-    ) -> Result<(&[u8], CheckedSize), E> {
-        let Some(bytes) = input else {
-            return Err(error(self.0 as usize, 0));
+    pub fn checked_in(self, input: Option<&[u8]>) -> Result<(&[u8], CheckedSize), SizeMismatch> {
+        let mismatch = SizeMismatch {
+            expected: self.0 as usize,
+            found: input.map_or(0, <[u8]>::len),
         };
-        let size = self
-            .checked(bytes.len())
-            .map_err(|_| error(self.0 as usize, bytes.len()))?;
+        let bytes = input.ok_or(mismatch)?;
+        let size = self.checked(bytes.len()).map_err(|_| mismatch)?;
         Ok((bytes, size))
     }
 }
@@ -77,6 +73,33 @@ impl<T: fmt::Debug> fmt::Debug for UntrustedSize<T> {
         self.0.fmt(f)
     }
 }
+
+/// A declared byte count could not be satisfied by the available input.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SizeMismatch {
+    expected: usize,
+    found: usize,
+}
+
+impl SizeMismatch {
+    /// The number of bytes declared in the file.
+    pub fn expected(self) -> usize {
+        self.expected
+    }
+
+    /// The number of bytes available, or zero if the input was missing.
+    pub fn found(self) -> usize {
+        self.found
+    }
+}
+
+impl fmt::Display for SizeMismatch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "expected {} bytes, found {}", self.expected, self.found)
+    }
+}
+
+impl std::error::Error for SizeMismatch {}
 
 /// Why a declared byte count could not be used for an allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -147,12 +170,20 @@ mod tests {
     #[test]
     fn test_checked_in() {
         let size = UntrustedSize::from(2u32);
-        let error = |expected, found| (expected, found);
-        assert_eq!(size.checked_in(None, error), Err((2, 0)));
-        assert_eq!(size.checked_in(Some(b"a"), error), Err((2, 1)));
-        let (bytes, checked) = size.checked_in(Some(b"abc"), error).unwrap();
+        let missing = size.checked_in(None).unwrap_err();
+        assert_eq!((missing.expected(), missing.found()), (2, 0));
+        let short = size.checked_in(Some(b"a")).unwrap_err();
+        assert_eq!((short.expected(), short.found()), (2, 1));
+        let (bytes, checked) = size.checked_in(Some(b"abc")).unwrap();
         assert_eq!(bytes, b"abc");
         assert_eq!(checked.get(), 2);
+    }
+
+    #[test]
+    fn test_checked_in_empty_field() {
+        let size = UntrustedSize::from(0u32);
+        assert!(size.checked_in(None).is_err());
+        assert_eq!(size.checked_in(Some(b"")).unwrap().1.get(), 0);
     }
 
     #[test]

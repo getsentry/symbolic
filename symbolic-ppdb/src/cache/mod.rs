@@ -52,6 +52,7 @@ pub(crate) mod raw;
 pub(crate) mod writer;
 
 use symbolic_common::{AsSelf, DebugId};
+use symbolic_debuginfo_common::SizeMismatch;
 use thiserror::Error;
 use watto::{Pod, align_to};
 
@@ -127,6 +128,16 @@ impl From<CacheErrorKind> for CacheError {
     }
 }
 
+impl From<SizeMismatch> for CacheError {
+    fn from(error: SizeMismatch) -> Self {
+        CacheErrorKind::UnexpectedStringBytes {
+            expected: error.expected(),
+            found: error.found(),
+        }
+        .into()
+    }
+}
+
 impl From<crate::format::FormatError> for CacheError {
     fn from(e: crate::format::FormatError) -> Self {
         Self::new(CacheErrorKind::PortablePdb, e)
@@ -180,9 +191,7 @@ impl<'data> PortablePdbCache<'data> {
             .ok_or(CacheErrorKind::InvalidRanges)?;
 
         let aligned = align_to(rest, 8).map(|(_, rest)| rest);
-        let (rest, _) = header.string_bytes.checked_in(aligned, |expected, found| {
-            CacheErrorKind::UnexpectedStringBytes { expected, found }
-        })?;
+        let (rest, _) = header.string_bytes.checked_in(aligned)?;
 
         Ok(Self {
             header,

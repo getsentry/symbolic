@@ -1,3 +1,4 @@
+use symbolic_debuginfo_common::SizeMismatch;
 use thiserror::Error;
 
 /// Errors returned while loading/parsing a serialized SymCache.
@@ -110,5 +111,15 @@ impl Error {
 impl From<ErrorKind> for Error {
     fn from(kind: ErrorKind) -> Self {
         Self { kind, source: None }
+    }
+}
+
+impl From<SizeMismatch> for Error {
+    fn from(error: SizeMismatch) -> Self {
+        ErrorKind::UnexpectedStringBytes {
+            expected: error.expected(),
+            found: error.found(),
+        }
+        .into()
     }
 }
