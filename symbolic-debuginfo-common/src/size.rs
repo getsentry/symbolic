@@ -1,18 +1,14 @@
-use serde::Deserialize;
-
 /// A byte count declared in a file, before applying a caller's limit.
 ///
-/// Use this as a Serde field or convert a binary header field at the parser
-/// boundary. Call [`Self::prefix`] to borrow input or [`Self::checked`] to
-/// obtain a size for an allocation.
+/// Call [`Self::prefix`] to borrow input or [`Self::checked`] to obtain a
+/// size for an allocation.
 ///
 /// ```compile_fail
 /// use symbolic_debuginfo_common::UntrustedSize;
 /// let size = UntrustedSize::from(42);
 /// let buffer = Vec::<u8>::with_capacity(size.into());
 /// ```
-#[derive(Clone, Copy, Debug, Deserialize)]
-#[serde(transparent)]
+#[derive(Clone, Copy, Debug)]
 pub struct UntrustedSize(u64);
 
 impl From<u64> for UntrustedSize {
@@ -36,11 +32,11 @@ impl UntrustedSize {
 
 /// A native byte count obtained by applying a limit to an [`UntrustedSize`].
 ///
-/// Only the file declaration can be deserialized. The caller supplies the limit.
+/// Use [`UntrustedSize::checked`] to supply the required limit.
 ///
 /// ```compile_fail
-/// use symbolic_debuginfo_common::CheckedSize;
-/// let size = serde_json::from_str::<CheckedSize>("42").unwrap();
+/// use symbolic_debuginfo_common::{CheckedSize, UntrustedSize};
+/// let size: CheckedSize = UntrustedSize::from(42).into();
 /// ```
 ///
 /// ```compile_fail
@@ -59,20 +55,13 @@ impl CheckedSize {
 
 #[cfg(test)]
 mod tests {
-    use serde::Deserialize;
-
     use super::UntrustedSize;
 
     #[test]
     fn test_checked() {
-        #[derive(Deserialize)]
-        struct Header {
-            size: UntrustedSize,
-        }
-
-        let header: Header = serde_json::from_str(r#"{"size":42}"#).unwrap();
-        assert_eq!(header.size.checked(42).unwrap().get(), 42);
-        assert!(header.size.checked(41).is_none());
+        let size = UntrustedSize::from(42);
+        assert_eq!(size.checked(42).unwrap().get(), 42);
+        assert!(size.checked(41).is_none());
         assert!(UntrustedSize::from(1u64 << 32).checked(42).is_none());
         assert!(
             UntrustedSize::from(isize::MAX as u64 + 1)
