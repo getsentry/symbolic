@@ -13,12 +13,13 @@
 //! 3. Source Locations
 //! 4. Address Ranges
 //! 5. String Data
-//! 6. Variable Header
-//! 7. Function Variables
-//! 8. Variables
-//! 9. Variable Locations
-//! 10. Types
-//! 11. Structure Members
+//! 6. Sparse Range Index (optional)
+//! 7. Variable Header
+//! 8. Function Variables
+//! 9. Variables
+//! 10. Variable Locations
+//! 11. Types
+//! 12. Structure Members
 //!
 //! The format uses `u32`s to represent line numbers, addresses, references, and string offsets.
 //! Line numbers use `0` to represent an unknown or invalid value. Addresses, references, and string

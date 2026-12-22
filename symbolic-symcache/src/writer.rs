@@ -41,6 +41,9 @@ pub struct SymCacheConverter<'a> {
     /// A flag whether variable information from functions should be embedded into the symcache.
     collect_variables: bool,
 
+    /// Whether to index large range tables.
+    sparse_index: bool,
+
     /// A list of transformers that are used to transform each function / source location.
     transformers: transform::Transformers<'a>,
 
@@ -114,6 +117,11 @@ impl<'a> SymCacheConverter<'a> {
     /// Sets whether the symcache should store function variable information.
     pub fn set_collect_variables(&mut self, variables: bool) {
         self.collect_variables = variables;
+    }
+
+    /// Enables the usage of a sparse index for ranges.
+    pub fn enable_sparse_index(&mut self) {
+        self.sparse_index = true;
     }
 
     // Methods processing symbolic-debuginfo [`ObjectLike`] below:
@@ -723,7 +731,8 @@ impl<'a> SymCacheConverter<'a> {
                 true => v9::raw::VARIABLE_HEADER_VERSION,
                 false => 0,
             },
-            _reserved: [0; 14],
+            range_sparse_index: u8::from(self.sparse_index),
+            _reserved: [0; _],
         };
 
         writer.write_all(header.as_bytes())?;
@@ -746,13 +755,16 @@ impl<'a> SymCacheConverter<'a> {
             writer.write_all(s.as_bytes())?;
         }
 
-        writer.align_to(8)?;
-        for r in self.ranges.keys() {
-            writer.write_all(r.as_bytes())?;
+        let range_index = match self.sparse_index {
+            true => v9::sparse::Index::enabled(),
+            false => v9::sparse::Index::disabled(),
         }
+        .write(&mut writer, self.ranges.keys())?;
 
         writer.align_to(8)?;
         writer.write_all(&string_bytes)?;
+
+        range_index.write(&mut writer)?;
 
         if !self.collect_variables {
             return Ok(());

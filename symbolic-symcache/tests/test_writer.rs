@@ -2,7 +2,7 @@ use std::{borrow::Cow, fmt::Write as _, io::Cursor};
 
 use symbolic_common::ByteView;
 use symbolic_debuginfo::{Object, Symbol};
-use symbolic_symcache::{FunctionsDebug, SymCache, SymCacheConverter};
+use symbolic_symcache::{FunctionsDebug, SourceLocation, SymCache, SymCacheConverter};
 use symbolic_testutils::fixture;
 
 type Error = Box<dyn std::error::Error>;
@@ -435,5 +435,67 @@ fn test_high_addr_symbol_does_not_truncate_into_low_ranges() -> Result<(), Error
         .next()
         .ok_or("expected a source location at 0x20")?;
     assert_eq!(source_location.function().name(), "low");
+    Ok(())
+}
+
+#[test]
+fn test_sparse_index_matches_binary_search() -> Result<(), Error> {
+    let buffer = ByteView::open(fixture("macos/crash.dSYM/Contents/Resources/DWARF/crash"))?;
+    let object = Object::parse(&buffer)?;
+    let serialize = |indexed: bool| -> Result<Vec<u8>, Error> {
+        let mut converter = SymCacheConverter::new();
+        converter.set_collect_variables(true);
+        if indexed {
+            converter.enable_sparse_index();
+        }
+        converter.process_object(&object)?;
+        let mut bytes = Vec::new();
+        converter.serialize(&mut bytes)?;
+        Ok(bytes)
+    };
+
+    let plain = serialize(false)?;
+    let indexed = serialize(true)?;
+    assert!(indexed.len() > plain.len());
+    let plain = SymCache::parse(&plain)?;
+
+    // File offsets must be independent of where the buffer is allocated.
+    let mut storage = vec![0u8; indexed.len() + 8];
+    let offset = (storage.as_ptr().align_offset(8) + 4) % 8;
+    let bytes = &mut storage[offset..offset + indexed.len()];
+    bytes.copy_from_slice(&indexed);
+    let view = ByteView::from_slice(bytes);
+    let indexed = SymCache::parse(&view)?;
+    assert_eq!(plain.version(), indexed.version());
+
+    let mut end = 0;
+    for function in object.debug_session()?.functions() {
+        let function = function?;
+        end = end.max(function.address + function.size);
+    }
+    for symbol in object.symbols() {
+        end = end.max(symbol.address + symbol.size);
+    }
+
+    fn frame<'a>(
+        location: SourceLocation<'a, '_>,
+    ) -> (u32, &'a str, u32, Option<String>, Vec<Option<&'a str>>) {
+        let function = location.function();
+        (
+            function.entry_pc(),
+            function.name(),
+            location.line(),
+            location.file().map(|file| file.full_path()),
+            location.variables().map(|var| var.name()).collect(),
+        )
+    }
+
+    for addr in (0..=end + 1).chain([u32::MAX as u64, u64::MAX]) {
+        assert_eq!(
+            indexed.lookup(addr).map(frame).collect::<Vec<_>>(),
+            plain.lookup(addr).map(frame).collect::<Vec<_>>(),
+            "address {addr:#x}",
+        );
+    }
     Ok(())
 }

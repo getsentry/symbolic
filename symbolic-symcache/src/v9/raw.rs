@@ -11,7 +11,7 @@ use symbolic_common::DebugId;
 /// The current [`Header::variable_header`] version.
 ///
 /// On a version mismatch, the sections referenced in the [`VariableHeader`] must not be parsed.
-pub const VARIABLE_HEADER_VERSION: u16 = 7;
+pub const VARIABLE_HEADER_VERSION: u16 = 8;
 
 /// This [`FunctionVariables`] is a sentinel for functions without variables.
 pub const NO_VARIABLES: FunctionVariables = FunctionVariables {
@@ -60,12 +60,18 @@ pub struct Header {
     /// version 10.
     pub variable_header: u16,
 
+    /// Whether the sparse index preset for ranges is enabled.
+    ///
+    /// If set to `0` no sparse index is expected, otherwise the sparse index is expected with a
+    /// preset using block size of `4096` and a minimum block count of `4`.
+    pub range_sparse_index: u8,
+
     /// Some reserved space in the header for future extensions that would not require a
     /// completely new parsing method.
-    pub _reserved: [u8; 14],
+    pub _reserved: [u8; 13],
 }
 
-/// Optional header appended to the [`Header`] if the symcache contains variable information.
+/// Optional header following the string data and any sparse range index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[repr(C)]
 pub struct VariableHeader {
@@ -158,7 +164,7 @@ pub struct SourceLocation {
 ///
 /// We only save the start address, the end is implicitly given
 /// by the next range's start.
-#[derive(Debug, Clone, Hash, PartialEq, Eq)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(C)]
 pub struct Range(pub u32);
 
