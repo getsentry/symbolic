@@ -1,4 +1,4 @@
-use flate2::{Decompress, FlushDecompress};
+use flate2::{Decompress, FlushDecompress, Status};
 use goblin::container::Ctx;
 use goblin::elf::compression_header::{CompressionHeader, ELFCOMPRESS_ZLIB};
 use symbolic_debuginfo_common::{CheckedSize, UntrustedSize};
@@ -62,9 +62,13 @@ impl Payload<'_> {
         }
         match self {
             Self::Zlib(data) => {
-                Decompress::new(true)
+                let status = Decompress::new(true)
                     .decompress_vec(data, &mut output, FlushDecompress::Finish)
                     .ok()?;
+                // A full buffer can contain only a prefix of the section.
+                if status != Status::StreamEnd {
+                    return None;
+                }
             }
             Self::Zstd(data) => {
                 zstd::bulk::Decompressor::new()
@@ -76,5 +80,33 @@ impl Payload<'_> {
         // A DWARF session keeps the buffer even when the section is shorter than declared.
         output.shrink_to_fit();
         Some(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use flate2::Compression;
+    use flate2::write::ZlibEncoder;
+    use symbolic_debuginfo_common::UntrustedSize;
+
+    use super::Payload;
+
+    #[test]
+    fn test_decode_zlib_requires_stream_end() {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"hello").unwrap();
+        let data = encoder.finish().unwrap();
+
+        let exact = UntrustedSize::from(5).checked(5).unwrap();
+        assert_eq!(Payload::Zlib(&data).decode(exact).unwrap(), b"hello");
+
+        let too_small = UntrustedSize::from(4).checked(5).unwrap();
+        assert!(Payload::Zlib(&data).decode(too_small).is_none());
+
+        // All five bytes can be decoded before the checksum is complete.
+        let (_, incomplete) = data.split_last().unwrap();
+        assert!(Payload::Zlib(incomplete).decode(exact).is_none());
     }
 }
