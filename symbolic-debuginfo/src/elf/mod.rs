@@ -5,8 +5,6 @@ use std::error::Error;
 use std::ffi::CStr;
 use std::fmt;
 
-use flate2::{Decompress, FlushDecompress};
-use goblin::elf::compression_header::{CompressionHeader, ELFCOMPRESS_ZLIB};
 use goblin::elf::{self, SectionHeader};
 use goblin::elf64::sym::SymIterator;
 use thiserror::Error;
@@ -17,8 +15,10 @@ use crate::ParseObjectOptions;
 use crate::base::*;
 use crate::dwarf::{Dwarf, DwarfDebugSession, DwarfError, DwarfSection, Endian};
 
+use self::compression::CompressedSection;
 use self::parse::{Elf, LazyStrtab};
 
+mod compression;
 mod parse;
 
 const UUID_SIZE: usize = 16;
@@ -68,7 +68,7 @@ pub struct ElfObject<'data> {
     elf: Elf<'data>,
     data: &'data [u8],
     is_malformed: bool,
-    max_decompressed_section_size: Option<usize>,
+    max_decompressed_section_size: usize,
 }
 
 impl<'data> ElfObject<'data> {
@@ -87,7 +87,7 @@ impl<'data> ElfObject<'data> {
             elf,
             data,
             is_malformed,
-            max_decompressed_section_size: opts.max_decompressed_section_size,
+            max_decompressed_section_size: opts.max_decompressed_section_size.unwrap_or(usize::MAX),
         })
     }
 
@@ -354,62 +354,6 @@ impl<'data> ElfObject<'data> {
         self.data
     }
 
-    /// Decompresses the given compressed section data, if supported.
-    fn decompress_section(&self, section_data: &[u8]) -> Option<Vec<u8>> {
-        enum CompressionType {
-            Zlib,
-            Zstd,
-        }
-
-        let (ty, size, compressed) = if section_data.starts_with(b"ZLIB") {
-            // The GNU compression header is a 4 byte magic "ZLIB", followed by an 8-byte big-endian
-            // size prefix of the decompressed data. This adds up to 12 bytes of GNU header.
-            if section_data.len() < 12 {
-                return None;
-            }
-
-            let mut size_bytes = [0; 8];
-            size_bytes.copy_from_slice(&section_data[4..12]);
-
-            (
-                CompressionType::Zlib,
-                u64::from_be_bytes(size_bytes) as usize,
-                &section_data[12..],
-            )
-        } else {
-            let context = self.elf.ctx;
-
-            let compression = CompressionHeader::parse(section_data, 0, context).ok()?;
-            let ty = match compression.ch_type {
-                ELFCOMPRESS_ZLIB => CompressionType::Zlib,
-                ELFCOMPRESS_ZSTD => CompressionType::Zstd,
-                _ => {
-                    return None;
-                }
-            };
-
-            let compressed = &section_data[CompressionHeader::size(context)..];
-            (ty, compression.ch_size as usize, compressed)
-        };
-
-        if size > self.max_decompressed_section_size.unwrap_or(usize::MAX) {
-            return None;
-        }
-
-        let decompressed = match ty {
-            CompressionType::Zlib => {
-                let mut decompressed = Vec::with_capacity(size);
-                Decompress::new(true)
-                    .decompress_vec(compressed, &mut decompressed, FlushDecompress::Finish)
-                    .ok()?;
-                decompressed
-            }
-            CompressionType::Zstd => zstd::bulk::decompress(compressed, size).ok()?,
-        };
-
-        Some(decompressed)
-    }
-
     /// Locates and reads a section in an ELF binary.
     fn find_section(&self, name: &str) -> Option<(bool, DwarfSection<'data>)> {
         for header in &self.elf.section_headers {
@@ -421,8 +365,7 @@ impl<'data> ElfObject<'data> {
             }
 
             if let Some(section_name) = self.elf.shdr_strtab.get(header.sh_name) {
-                let offset = header.sh_offset as usize;
-                if offset == 0 {
+                if header.sh_offset == 0 {
                     // We're defensive here. On darwin, dsymutil leaves phantom section headers
                     // while stripping their data from the file by setting their offset to 0. We
                     // know that no section can start at an absolute file offset of zero, so we can
@@ -449,8 +392,9 @@ impl<'data> ElfObject<'data> {
                     continue;
                 }
 
-                let size = header.sh_size as usize;
-                let data = &self.data.get(offset..)?.get(..size)?;
+                let offset = usize::try_from(header.sh_offset).ok()?;
+                let size = usize::try_from(header.sh_size).ok()?;
+                let data = self.data.get(offset..)?.get(..size)?;
                 let section = DwarfSection {
                     data: Cow::Borrowed(data),
                     address: header.sh_addr,
@@ -648,8 +592,8 @@ impl<'data> Dwarf<'data> for ElfObject<'data> {
         let (compressed, mut section) = self.find_section(name)?;
 
         if compressed {
-            let decompressed = self.decompress_section(&section.data)?;
-            section.data = Cow::Owned(decompressed);
+            let encoded = CompressedSection::parse(&section.data, self.elf.ctx)?;
+            section.data = Cow::Owned(encoded.decompress(self.max_decompressed_section_size)?);
         }
 
         Some(section)

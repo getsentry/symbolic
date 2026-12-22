@@ -54,6 +54,7 @@ use thiserror::Error;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId, SourceLinkMappings};
+use symbolic_debuginfo_common::UntrustedSize;
 
 use self::utf8_reader::Utf8Reader;
 use crate::base::*;
@@ -914,6 +915,40 @@ enum FileKey<'a> {
     DebugId(DebugId, SourceFileType),
 }
 
+/// A source file and its declared uncompressed length from the ZIP directory.
+struct SourceEntry<'a, R: Read> {
+    file: zip::read::ZipFile<'a, R>,
+    declared_size: UntrustedSize,
+}
+
+impl<R: Read> SourceEntry<'_, R> {
+    fn read(self, max_size: Option<usize>) -> Result<String, SourceBundleError> {
+        let size = self
+            .declared_size
+            .checked(max_size.unwrap_or(usize::MAX))
+            .map_err(|_| SourceBundleErrorKind::SourceFileSizeExceeded)?
+            .get();
+        let mut content = String::new();
+        self.file
+            .take((size as u64).saturating_add(1))
+            .read_to_string(&mut content)
+            .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
+        if content.len() != size {
+            return Err(SourceBundleErrorKind::BadZip.into());
+        }
+        Ok(content)
+    }
+}
+
+impl<'a, R: Read> From<zip::read::ZipFile<'a, R>> for SourceEntry<'a, R> {
+    fn from(file: zip::read::ZipFile<'a, R>) -> Self {
+        Self {
+            declared_size: file.size().into(),
+            file,
+        }
+    }
+}
+
 /// Debug session for SourceBundle objects.
 pub struct SourceBundleDebugSession<'data> {
     archive: Mutex<zip::read::ZipArchive<std::io::Cursor<&'data [u8]>>>,
@@ -953,22 +988,7 @@ impl SourceBundleDebugSession<'_> {
             .by_name(zip_path)
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
 
-        let size = file.size();
-        if max_size.is_some_and(|max| size as usize > max) {
-            return Err(SourceBundleErrorKind::SourceFileSizeExceeded.into());
-        }
-
-        let mut source_content = String::new();
-
-        file.take(size + 1)
-            .read_to_string(&mut source_content)
-            .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
-
-        if source_content.len() != size as usize {
-            return Err(SourceBundleErrorKind::BadZip.into());
-        }
-
-        Ok(source_content)
+        SourceEntry::from(file).read(max_size)
     }
 
     /// Looks up a source file descriptor.
@@ -2166,5 +2186,14 @@ mod tests {
             err.kind(),
             SourceBundleErrorKind::SourceFileSizeExceeded
         ));
+
+        let exact = ParseObjectOptions {
+            max_decompressed_embedded_source_size: Some(26),
+            ..Default::default()
+        };
+        let bundle = SourceBundle::parse_with_opts(&buffer, exact).unwrap();
+        let session = bundle.debug_session().unwrap();
+        let file = session.source_by_path("bar.txt").unwrap().unwrap();
+        assert_eq!(file.contents(), Some("this is 26 characters long"));
     }
 }

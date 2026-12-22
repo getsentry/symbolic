@@ -7,7 +7,7 @@ use goblin::elf::Header;
 use scroll::{Pread, Pwrite};
 use symbolic_common::{ByteView, Language};
 use symbolic_debuginfo::ObjectDebugSession;
-use symbolic_debuginfo::dwarf::DwarfErrorKind;
+use symbolic_debuginfo::dwarf::{Dwarf, DwarfErrorKind};
 use symbolic_debuginfo::elf::ElfObject;
 use symbolic_debuginfo::{
     FileEntry, Function, LineInfo, Object, ObjectKind, ParseObjectOptions, SymbolMap, Type,
@@ -782,6 +782,22 @@ fn test_elf_debug_link_padding() -> Result<(), Error> {
 // while without compression the "Borrowed" is exerted.
 fn test_elf_debug_link_compressed() -> Result<(), Error> {
     check_debug_info("elf_with_compressed_debuglink", "debug_info.txt")
+}
+
+#[test]
+fn test_elf_compressed_short_output() -> Result<(), Error> {
+    // Both headers declare ten bytes, but the section contains only four.
+    for path in [
+        "regression/elf_compressed_gnu",
+        "regression/elf_compressed_shf",
+    ] {
+        let view = ByteView::open(fixture(path))?;
+        let object = ElfObject::parse(&view)?;
+        let data = object.section("debug_info").unwrap().data.into_owned();
+        assert_eq!(data.as_slice(), b"AAAA");
+        assert!(data.capacity() < 10);
+    }
+    Ok(())
 }
 
 #[test]
