@@ -54,7 +54,7 @@ use thiserror::Error;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId, SourceLinkMappings};
-use symbolic_debuginfo_common::{CheckedSize, UntrustedSize};
+use symbolic_debuginfo_common::UntrustedSize;
 
 use self::utf8_reader::Utf8Reader;
 use crate::base::*;
@@ -915,26 +915,20 @@ enum FileKey<'a> {
     DebugId(DebugId, SourceFileType),
 }
 
-/// A ZIP entry whose declared length fits the embedded source limit.
+/// A source file and its declared uncompressed length from the ZIP directory.
 struct SourceEntry<'a, R: Read> {
     file: zip::read::ZipFile<'a, R>,
-    size: CheckedSize,
+    declared_size: UntrustedSize,
 }
 
-impl<'a, R: Read> SourceEntry<'a, R> {
-    fn try_new(
-        file: zip::read::ZipFile<'a, R>,
-        max_size: Option<usize>,
-    ) -> Result<Self, SourceBundleError> {
-        let size = UntrustedSize::from(file.size())
+impl<R: Read> SourceEntry<'_, R> {
+    fn read(self, max_size: Option<usize>) -> Result<String, SourceBundleError> {
+        let size = self
+            .declared_size
             .checked(max_size.unwrap_or(usize::MAX))
-            .ok_or(SourceBundleErrorKind::SourceFileSizeExceeded)?;
-        Ok(Self { file, size })
-    }
-
-    fn read(self) -> Result<String, SourceBundleError> {
+            .map_err(|_| SourceBundleErrorKind::SourceFileSizeExceeded)?
+            .get();
         let mut content = String::new();
-        let size = self.size.get();
         self.file
             .take((size as u64).saturating_add(1))
             .read_to_string(&mut content)
@@ -943,6 +937,15 @@ impl<'a, R: Read> SourceEntry<'a, R> {
             return Err(SourceBundleErrorKind::BadZip.into());
         }
         Ok(content)
+    }
+}
+
+impl<'a, R: Read> From<zip::read::ZipFile<'a, R>> for SourceEntry<'a, R> {
+    fn from(file: zip::read::ZipFile<'a, R>) -> Self {
+        Self {
+            declared_size: file.size().into(),
+            file,
+        }
     }
 }
 
@@ -985,7 +988,7 @@ impl SourceBundleDebugSession<'_> {
             .by_name(zip_path)
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
 
-        SourceEntry::try_new(file, max_size)?.read()
+        SourceEntry::from(file).read(max_size)
     }
 
     /// Looks up a source file descriptor.

@@ -10,7 +10,6 @@ use goblin::elf64::sym::SymIterator;
 use thiserror::Error;
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId, Uuid};
-use symbolic_debuginfo_common::UntrustedSize;
 
 use crate::ParseObjectOptions;
 use crate::base::*;
@@ -394,8 +393,8 @@ impl<'data> ElfObject<'data> {
                 }
 
                 let offset = usize::try_from(header.sh_offset).ok()?;
-                let tail = self.data.get(offset..)?;
-                let data = UntrustedSize::from(header.sh_size).prefix(tail)?;
+                let size = usize::try_from(header.sh_size).ok()?;
+                let data = self.data.get(offset..)?.get(..size)?;
                 let section = DwarfSection {
                     data: Cow::Borrowed(data),
                     address: header.sh_addr,

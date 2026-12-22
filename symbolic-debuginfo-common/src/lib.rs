@@ -19,5 +19,5 @@ mod size;
 mod types;
 
 pub use detection::{peek_archive, peek_object};
-pub use size::{CheckedSize, UntrustedSize};
+pub use size::{CheckedSize, SizeError, UntrustedSize};
 pub use types::*;

@@ -12,7 +12,7 @@ use thiserror::Error;
 use watto::Pod;
 
 use symbolic_common::{DebugId, Language, SourceLinkMappings, Uuid};
-use symbolic_debuginfo_common::{CheckedSize, UntrustedSize};
+use symbolic_debuginfo_common::{CheckedSize, SizeError, UntrustedSize};
 
 use metadata::{
     CustomDebugInformation, CustomDebugInformationIterator, CustomDebugInformationTag,
@@ -207,7 +207,8 @@ impl<'data> PortablePdb<'data> {
 
         // TODO: verify major/minor version
         // TODO: verify reserved
-        let (version_buf, streams_buf) = UntrustedSize::from(u64::from(header.version_length))
+        let (version_buf, streams_buf) = header
+            .version_length
             .split_prefix(rest)
             .ok_or(FormatErrorKind::InvalidLength)?;
         let version_buf = version_buf
@@ -260,10 +261,9 @@ impl<'data> PortablePdb<'data> {
                 .ok_or(FormatErrorKind::InvalidLength)?;
 
             let offset = header.offset as usize;
-            let size = UntrustedSize::from(u64::from(header.size));
             let stream_buf = buf
                 .get(offset..)
-                .and_then(|tail| size.prefix(tail))
+                .and_then(|tail| header.size.prefix(tail))
                 .ok_or(FormatErrorKind::InvalidLength)?;
 
             match name {
@@ -482,9 +482,22 @@ impl<'data, 'object> EmbeddedSource<'data> {
         &self,
         max_decompressed_size: Option<usize>,
     ) -> Result<Cow<'data, [u8]>, FormatError> {
-        match SourceBlob::parse(self.blob, max_decompressed_size)? {
+        match SourceBlob::parse(self.blob)? {
             SourceBlob::Raw(data) => Ok(Cow::Borrowed(data)),
-            SourceBlob::Deflate { size, data } => Self::inflate_contents(size, data),
+            SourceBlob::Deflate {
+                declared_size,
+                data,
+            } => {
+                let size = declared_size
+                    .checked(max_decompressed_size.unwrap_or(usize::MAX))
+                    .map_err(|error| match error {
+                        SizeError::OutOfRange => FormatErrorKind::InvalidLength,
+                        SizeError::LimitExceeded(size) => {
+                            FormatErrorKind::EmbeddedSourceFileSizeExceeded(size)
+                        }
+                    })?;
+                Self::inflate_contents(size, data)
+            }
         }
     }
 
@@ -515,13 +528,13 @@ impl<'data, 'object> EmbeddedSource<'data> {
 enum SourceBlob<'data> {
     Raw(&'data [u8]),
     Deflate {
-        size: CheckedSize,
+        declared_size: UntrustedSize<i32>,
         data: &'data [u8],
     },
 }
 
 impl<'data> SourceBlob<'data> {
-    fn parse(blob: &'data [u8], max_size: Option<usize>) -> Result<Self, FormatErrorKind> {
+    fn parse(blob: &'data [u8]) -> Result<Self, FormatErrorKind> {
         // The blob has the following structure: `Blob ::= format content`
         // - format - int32 - Indicates how the content is serialized.
         //     0 = raw bytes, uncompressed.
@@ -533,15 +546,10 @@ impl<'data> SourceBlob<'data> {
             .ok_or(FormatErrorKind::InvalidBlobData)?;
         match i32::from_ne_bytes(*format) {
             0 => Ok(Self::Raw(data)),
-            format @ 1.. => {
-                let declared = UntrustedSize::from(format as u64);
-                let Some(size) = declared.checked(max_size.unwrap_or(usize::MAX)) else {
-                    return Err(FormatErrorKind::EmbeddedSourceFileSizeExceeded(
-                        format as usize,
-                    ));
-                };
-                Ok(Self::Deflate { size, data })
-            }
+            format @ 1.. => Ok(Self::Deflate {
+                declared_size: format.into(),
+                data,
+            }),
             format => Err(FormatErrorKind::InvalidBlobFormat(format)),
         }
     }
@@ -549,29 +557,44 @@ impl<'data> SourceBlob<'data> {
 
 #[cfg(test)]
 mod tests {
-    use super::{FormatErrorKind, SourceBlob};
+    use symbolic_common::Language;
+
+    use super::{Document, EmbeddedSource, FormatErrorKind, SourceBlob};
 
     #[test]
     fn test_source_blob_parse() {
         assert!(matches!(
-            SourceBlob::parse(&[0, 0, 0, 0, 1], Some(0)),
+            SourceBlob::parse(&[0, 0, 0, 0, 1]),
             Ok(SourceBlob::Raw(&[1]))
         ));
         assert!(matches!(
-            SourceBlob::parse(&[0; 3], None),
+            SourceBlob::parse(&[0; 3]),
             Err(FormatErrorKind::InvalidBlobData)
         ));
         assert!(matches!(
-            SourceBlob::parse(&(-1i32).to_ne_bytes(), None),
+            SourceBlob::parse(&(-1i32).to_ne_bytes()),
             Err(FormatErrorKind::InvalidBlobFormat(-1))
         ));
         let bytes = 42i32.to_ne_bytes();
+        let SourceBlob::Deflate { declared_size, .. } = SourceBlob::parse(&bytes).unwrap() else {
+            panic!("expected a compressed source");
+        };
+        assert!(declared_size.checked(41).is_err());
+        assert_eq!(declared_size.checked(42).unwrap().get(), 42);
+    }
+
+    #[test]
+    fn test_get_contents_size_limit() {
+        let source = EmbeddedSource {
+            document: Document {
+                name: String::new(),
+                lang: Language::Unknown,
+            },
+            blob: &42i32.to_ne_bytes(),
+        };
         assert!(matches!(
-            SourceBlob::parse(&bytes, Some(41)),
-            Err(FormatErrorKind::EmbeddedSourceFileSizeExceeded(42))
+            source.get_contents(Some(41)).unwrap_err().kind(),
+            FormatErrorKind::EmbeddedSourceFileSizeExceeded(42)
         ));
-        assert!(
-            matches!(SourceBlob::parse(&bytes, Some(42)), Ok(SourceBlob::Deflate { size, .. }) if size.get() == 42)
-        );
     }
 }
