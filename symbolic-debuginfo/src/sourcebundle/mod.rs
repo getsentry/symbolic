@@ -1480,7 +1480,6 @@ where
             };
 
             if let Some(mut source) = source {
-                let bundle_path = sanitize_bundle_path(&filename);
                 let mut info = SourceFileInfo::new();
                 info.set_ty(SourceFileType::Source);
                 info.set_path(filename.clone());
@@ -1490,11 +1489,11 @@ where
                     let mut buf = Vec::new();
                     if source.read_to_end(&mut buf).is_ok() {
                         collect_il2cpp_sources(&buf, &mut referenced_files);
-                        self.add_file_skip_read_failed(bundle_path, buf.as_slice(), info)?;
+                        self.add_file_skip_read_failed(&filename, buf.as_slice(), info)?;
                     }
                 } else {
                     // No need to aggressively consume the source here, we can use the `Read` instance.
-                    self.add_file_skip_read_failed(bundle_path, source, info)?;
+                    self.add_file_skip_read_failed(&filename, source, info)?;
                 }
             }
 
@@ -1507,12 +1506,11 @@ where
             }
 
             if let Some(source) = provider(&filename) {
-                let bundle_path = sanitize_bundle_path(&filename);
                 let mut info = SourceFileInfo::new();
                 info.set_ty(SourceFileType::Source);
                 info.set_path(filename.clone());
 
-                self.add_file_skip_read_failed(bundle_path, source, info)?;
+                self.add_file_skip_read_failed(&filename, source, info)?;
             }
         }
 
@@ -1532,9 +1530,9 @@ where
         Ok(writer)
     }
 
-    /// Returns the full path for a file within the source bundle.
+    /// Returns the full, sanitized path for a file within the source bundle.
     fn file_path(&self, path: &str) -> String {
-        format!("{FILES_PATH}/{path}")
+        format!("{FILES_PATH}/{}", sanitize_bundle_path(path))
     }
 
     /// Returns a unique path for a file.
@@ -1623,6 +1621,23 @@ mod tests {
     use tempfile::NamedTempFile;
 
     #[test]
+    fn test_add_file_sanitizes_path() -> Result<(), SourceBundleError> {
+        let writer = Cursor::new(Vec::new());
+        let mut bundle = SourceBundleWriter::start(writer)?;
+
+        bundle.add_file(
+            r"C:\src\main.c",
+            &b"filecontents"[..],
+            SourceFileInfo::default(),
+        )?;
+        assert!(bundle.has_file(r"C:\src\main.c"));
+        assert!(bundle.has_file("C/src/main.c"));
+        assert!(bundle.manifest.files.contains_key("files/C/src/main.c"));
+
+        Ok(())
+    }
+
+    #[test]
     fn test_has_file() -> Result<(), SourceBundleError> {
         let writer = Cursor::new(Vec::new());
         let mut bundle = SourceBundleWriter::start(writer)?;
@@ -1684,11 +1699,7 @@ mod tests {
             let mut info = SourceFileInfo::new();
             info.set_ty(SourceFileType::Source);
             info.set_path(filename.to_string());
-            bundle.add_file_skip_read_failed(
-                sanitize_bundle_path(filename),
-                &b"somerandomdata"[..],
-                info,
-            )?;
+            bundle.add_file_skip_read_failed(filename, &b"somerandomdata"[..], info)?;
         }
 
         bundle.finish()?;
@@ -1948,11 +1959,7 @@ mod tests {
             let mut info = SourceFileInfo::new();
             info.set_ty(SourceFileType::Source);
             info.set_path(encoded_path.clone());
-            bundle.add_file(
-                sanitize_bundle_path(&encoded_path),
-                &b"embedded placeholder"[..],
-                info,
-            )?;
+            bundle.add_file(&encoded_path, &b"embedded placeholder"[..], info)?;
             bundle.finish()?;
             writer.into_inner()
         };
