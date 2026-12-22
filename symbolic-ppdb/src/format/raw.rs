@@ -1,5 +1,6 @@
 use std::fmt;
 
+use symbolic_debuginfo_common::UntrustedSize;
 use watto::Pod;
 
 pub use symbolic_debuginfo_common::ppdb::METADATA_SIGNATURE;
@@ -23,7 +24,7 @@ pub struct Header {
     ///
     /// This is the actual length of the version string, including the
     /// null terminator, rounded up to a multiple of 4.
-    pub version_length: u32,
+    pub version_length: UntrustedSize<u32>,
 }
 
 impl fmt::Debug for Header {
@@ -60,7 +61,7 @@ pub struct StreamHeader {
     /// Size of this stream in bytes.
     ///
     /// This should always be a multiple of 4.
-    pub size: u32,
+    pub size: UntrustedSize<u32>,
 }
 
 #[repr(C, packed(4))]
@@ -83,6 +84,7 @@ pub struct MetadataStreamHeader {
     pub sorted_tables: u64,
 }
 
+// UntrustedSize<u32> is transparent over u32 and accepts every bit pattern.
 unsafe impl Pod for Header {}
 unsafe impl Pod for HeaderPart2 {}
 unsafe impl Pod for StreamHeader {}
@@ -93,7 +95,17 @@ unsafe impl Pod for MetadataStreamHeader {}
 mod tests {
     use std::mem;
 
-    use super::*;
+    use watto::Pod;
+
+    use super::{Header, HeaderPart2, MetadataStreamHeader, PdbStreamHeader, StreamHeader};
+
+    #[test]
+    fn test_stream_header_size() {
+        let words = [1u32, 2];
+        let header = StreamHeader::ref_from_bytes(words.as_bytes()).unwrap();
+        assert_eq!(header.size.prefix(b"abc"), Some(&b"ab"[..]));
+        assert!(header.size.prefix(b"a").is_none());
+    }
 
     #[test]
     fn test_sizeof() {
