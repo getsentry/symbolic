@@ -287,3 +287,65 @@ fn webpack_scope_lookup() {
     assert_eq!(sl.scope(), ScopeLookupResult::NamedScope("module.exports"));
     assert_eq!(sl.line_contents().unwrap(), "  f();\n");
 }
+
+/// Builds a cache for a three-line minified file that maps line by line onto `source`.
+fn build_line_mapped_cache(source: &str) -> Vec<u8> {
+    let minified = "a();\nb();\nc();\n";
+    let mut builder = sourcemap::SourceMapBuilder::new(None);
+    let src_id = builder.add_source("original.js");
+    builder.set_source_contents(src_id, Some(source));
+    let name_id = builder.add_name("fn_name");
+    for line in 0..3 {
+        builder.add_raw(line, 0, line, 0, Some(src_id), Some(name_id), false);
+    }
+    let mut map = Vec::new();
+    builder.into_sourcemap().to_writer(&mut map).unwrap();
+    let map = String::from_utf8(map).unwrap();
+
+    let writer = SourceMapCacheWriter::new(minified, &map).unwrap();
+    let mut buf = vec![];
+    writer.serialize(&mut buf).unwrap();
+    buf
+}
+
+#[test]
+fn valid_source_lines() {
+    let source = "line one\nline two\nline three\n";
+    let buf = build_line_mapped_cache(source);
+    let cache = SourceMapCache::parse(&buf).unwrap();
+
+    let sl = cache.lookup(SourcePosition::new(1, 0)).unwrap();
+    assert_eq!(sl.file_name(), Some("original.js"));
+    assert_eq!(sl.line(), 1);
+    assert_eq!(sl.name(), Some("fn_name"));
+    assert_eq!(sl.line_contents(), Some("line two\n"));
+    assert_eq!(sl.file_source(), Some(source));
+}
+
+#[test]
+fn invalid_utf8_in_one_source_line() {
+    let source = "line one\nINVALID!\nline three\n";
+    let mut buf = build_line_mapped_cache(source);
+
+    // The writer only accepts `&str`, so put the invalid bytes into the serialized cache.
+    let pos = buf
+        .windows(8)
+        .position(|w| w == b"INVALID!")
+        .expect("the source is in the cache");
+    buf[pos] = 0xff;
+    buf[pos + 1] = 0xfe;
+
+    let cache = SourceMapCache::parse(&buf).unwrap();
+
+    let sl = cache.lookup(SourcePosition::new(1, 0)).unwrap();
+    assert_eq!(sl.file_name(), Some("original.js"));
+    assert_eq!(sl.line(), 1);
+    assert_eq!(sl.name(), Some("fn_name"));
+    assert_eq!(sl.line_contents(), None);
+    assert_eq!(sl.file_source(), None);
+
+    let sl = cache.lookup(SourcePosition::new(0, 0)).unwrap();
+    assert_eq!(sl.line_contents(), Some("line one\n"));
+    let sl = cache.lookup(SourcePosition::new(2, 0)).unwrap();
+    assert_eq!(sl.line_contents(), Some("line three\n"));
+}

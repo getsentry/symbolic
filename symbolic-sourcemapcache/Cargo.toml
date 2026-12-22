@@ -20,7 +20,14 @@ tracing = { workspace = true }
 watto = { workspace = true }
 
 [dev-dependencies]
+criterion = { workspace = true }
+proptest = { workspace = true }
+sourcemap = { workspace = true }
 symbolic-testutils = { path = "../symbolic-testutils" }
+
+[[bench]]
+name = "bench_lookup"
+harness = false
 
 [lints]
 workspace = true
