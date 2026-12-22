@@ -524,11 +524,15 @@ enum SourceBlob<'data> {
 
 impl<'data> SourceBlob<'data> {
     fn parse(blob: &'data [u8], max_size: Option<usize>) -> Result<Self, FormatErrorKind> {
+        // The blob has the following structure: `Blob ::= format content`
+        // - format - int32 - Indicates how the content is serialized.
+        //     0 = raw bytes, uncompressed.
+        //     Positive value = compressed by deflate algorithm and value indicates uncompressed size.
+        //     Negative values reserved for future formats.
+        // - content - format-specific - The text of the document in the specified format. The length is implied by the length of the blob minus four bytes for the format.
         let (format, data) = blob
             .split_first_chunk::<4>()
             .ok_or(FormatErrorKind::InvalidBlobData)?;
-        // Zero means raw bytes, positive values give the uncompressed length,
-        // and negative values are reserved for future formats.
         match i32::from_ne_bytes(*format) {
             0 => Ok(Self::Raw(data)),
             format @ 1.. => {
