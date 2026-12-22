@@ -108,9 +108,9 @@ serde_json = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
 sourcemap = { workspace = true, optional = true }
 srcsrv = { version = "0.2", optional = true }
-symbolic-common = { version = "14.0.0-alpha.9", path = "../symbolic-common" }
-symbolic-debuginfo-common = { version = "=14.0.0-alpha.9", path = "../symbolic-debuginfo-common" }
-symbolic-ppdb = { version = "14.0.0-alpha.9", path = "../symbolic-ppdb", optional = true }
+symbolic-common = { version = "14.0.0-alpha.10", path = "../symbolic-common" }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.10", path = "../symbolic-debuginfo-common" }
+symbolic-ppdb = { version = "14.0.0-alpha.10", path = "../symbolic-ppdb", optional = true }
 thiserror = { workspace = true }
 wasmparser = { workspace = true, optional = true }
 zip = { workspace = true, optional = true }
