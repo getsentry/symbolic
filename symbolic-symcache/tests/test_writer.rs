@@ -2,7 +2,7 @@ use std::{borrow::Cow, fmt::Write as _, io::Cursor};
 
 use symbolic_common::ByteView;
 use symbolic_debuginfo::{Object, Symbol};
-use symbolic_symcache::{FunctionsDebug, SymCache, SymCacheConverter};
+use symbolic_symcache::{FunctionsDebug, SourceLocation, SymCache, SymCacheConverter};
 use symbolic_testutils::fixture;
 
 type Error = Box<dyn std::error::Error>;
@@ -435,5 +435,60 @@ fn test_high_addr_symbol_does_not_truncate_into_low_ranges() -> Result<(), Error
         .next()
         .ok_or("expected a source location at 0x20")?;
     assert_eq!(source_location.function().name(), "low");
+    Ok(())
+}
+
+/// Test for V9 which supports binary search and S-Tree for stored ranges to make sure both variants
+/// yield the exact same results.
+#[test]
+fn test_stree_matches_binary_search() -> Result<(), Error> {
+    let buffer = ByteView::open(fixture("macos/crash.dSYM/Contents/Resources/DWARF/crash"))?;
+    let object = Object::parse(&buffer)?;
+
+    let serialize = |stree: bool| -> Result<Vec<u8>, Error> {
+        let mut converter = SymCacheConverter::new();
+        converter.set_collect_variables(true);
+        if stree {
+            converter.enable_stree();
+        }
+        converter.process_object(&object)?;
+        let mut bytes = Vec::new();
+        converter.serialize(&mut bytes)?;
+        Ok(bytes)
+    };
+
+    let sorted_bytes = serialize(false)?;
+    let tree_bytes = serialize(true)?;
+    let sorted = SymCache::parse(&sorted_bytes)?;
+    let tree = SymCache::parse(&tree_bytes)?;
+
+    // Find the maximum address, so the test can cover the entire file:
+    let mut end = 0;
+    for function in object.debug_session()?.functions() {
+        let function = function?;
+        end = end.max(function.address + function.size);
+    }
+    for symbol in object.symbols() {
+        end = end.max(symbol.address + symbol.size);
+    }
+
+    fn frame<'data>(location: SourceLocation<'data, '_>) -> (u32, &'data str, u32, Option<String>) {
+        let function = location.function();
+        (
+            function.entry_pc(),
+            function.name(),
+            location.line(),
+            location.file().map(|file| file.full_path()),
+        )
+    }
+
+    // Make sure results are exactly the same with binary search and the s-tree
+    for addr in 0..=end + 1 {
+        assert_eq!(
+            tree.lookup(addr).map(frame).collect::<Vec<_>>(),
+            sorted.lookup(addr).map(frame).collect::<Vec<_>>(),
+        );
+    }
+
     Ok(())
 }

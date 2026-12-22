@@ -10,9 +10,8 @@ use symbolic_common::{Arch, DebugId};
 use symbolic_debuginfo::{self as di, DebugSession, FileFormat, Function, ObjectLike, Symbol};
 use watto::{Pod, StringTable, Writer};
 
-use crate::v9;
-use crate::{Error, ErrorKind};
-use crate::{raw, transform};
+use crate::v9::{self, ranges::RangeLayout};
+use crate::{Error, ErrorKind, raw, transform};
 
 mod types;
 
@@ -40,6 +39,8 @@ pub struct SymCacheConverter<'a> {
 
     /// A flag whether variable information from functions should be embedded into the symcache.
     collect_variables: bool,
+    /// Layout of range starts and their source locations.
+    range_layout: RangeLayout,
 
     /// A list of transformers that are used to transform each function / source location.
     transformers: transform::Transformers<'a>,
@@ -114,6 +115,13 @@ impl<'a> SymCacheConverter<'a> {
     /// Sets whether the symcache should store function variable information.
     pub fn set_collect_variables(&mut self, variables: bool) {
         self.collect_variables = variables;
+    }
+
+    /// Stores address ranges in an S-tree.
+    ///
+    /// When enabled all readers of SymCache's must be able to understand this format.
+    pub fn enable_stree(&mut self) {
+        self.range_layout = RangeLayout::STree64;
     }
 
     // Methods processing symbolic-debuginfo [`ObjectLike`] below:
@@ -723,7 +731,8 @@ impl<'a> SymCacheConverter<'a> {
                 true => v9::raw::VARIABLE_HEADER_VERSION,
                 false => 0,
             },
-            _reserved: [0; 14],
+            range_layout: self.range_layout as u8,
+            _reserved: [0; _],
         };
 
         writer.write_all(header.as_bytes())?;
@@ -742,14 +751,7 @@ impl<'a> SymCacheConverter<'a> {
         for s in self.call_locations {
             writer.write_all(s.as_bytes())?;
         }
-        for s in self.ranges.values() {
-            writer.write_all(s.as_bytes())?;
-        }
-
-        writer.align_to(8)?;
-        for r in self.ranges.keys() {
-            writer.write_all(r.as_bytes())?;
-        }
+        self.range_layout.serialize(self.ranges, &mut writer)?;
 
         writer.align_to(8)?;
         writer.write_all(&string_bytes)?;

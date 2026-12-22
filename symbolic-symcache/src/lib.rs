@@ -42,7 +42,8 @@
 //!
 //! ## Address Ranges
 //!
-//! Ranges are saved as a contiguous list of `u32`s, representing their starting addresses.
+//! Ranges are stored as `u32` start addresses in ascending order by default or as a breadth-first
+//! [S-tree](https://en.algorithmica.org/hpc/data-structures/s-tree/) with 64 keys per node.
 //!
 //! ## Source Locations
 //!
@@ -98,7 +99,7 @@
 //!
 //! To look up an address `addr` in a SymCache:
 //!
-//! 1. Find the range covering `addr` via binary search.
+//! 1. Find the greatest range start less than or equal to `addr`.
 //! 2. Find the source location belonging to this range.
 //! 3. Return an iterator over a series of source locations that starts at the source location found
 //!    in step 2. The iterator climbs up through the inlining hierarchy, ending at the root source

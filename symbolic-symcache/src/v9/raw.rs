@@ -60,9 +60,12 @@ pub struct Header {
     /// version 10.
     pub variable_header: u16,
 
+    /// Layout used to store and access ranges.
+    pub range_layout: u8,
+
     /// Some reserved space in the header for future extensions that would not require a
     /// completely new parsing method.
-    pub _reserved: [u8; 14],
+    pub _reserved: [u8; 13],
 }
 
 /// Optional header appended to the [`Header`] if the symcache contains variable information.
@@ -156,8 +159,7 @@ pub struct SourceLocation {
 
 /// A representation of a code range in the SymCache.
 ///
-/// We only save the start address, the end is implicitly given
-/// by the next range's start.
+/// Only the start address is stored. The next greater address marks the end.
 #[derive(Debug, Clone, Hash, PartialEq, Eq)]
 #[repr(C)]
 pub struct Range(pub u32);
