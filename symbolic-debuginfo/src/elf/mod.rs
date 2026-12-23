@@ -492,7 +492,8 @@ impl fmt::Debug for ElfObject<'_> {
     }
 }
 
-impl<'slf, 'data: 'slf> AsSelf<'slf> for ElfObject<'data> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'data: 'slf> AsSelf<'slf> for ElfObject<'data> {
     type Ref = ElfObject<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
