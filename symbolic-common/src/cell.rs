@@ -33,7 +33,8 @@ pub use stable_deref_trait::StableDeref;
 ///
 /// struct Foo<'a>(&'a str);
 ///
-/// impl<'slf> AsSelf<'slf> for Foo<'_> {
+/// // SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+/// unsafe impl<'slf> AsSelf<'slf> for Foo<'_> {
 ///     type Ref = Foo<'slf>;
 ///
 ///     fn as_self(&'slf self) -> &Self::Ref {
@@ -58,7 +59,8 @@ pub use stable_deref_trait::StableDeref;
 ///
 /// struct Foo<'a>(UnsafeCell<&'a str>);
 ///
-/// impl<'slf> AsSelf<'slf> for Foo<'_> {
+/// // SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+/// unsafe impl<'slf> AsSelf<'slf> for Foo<'_> {
 ///     type Ref = Foo<'slf>;
 ///
 ///     fn as_self(&'slf self) -> &Self::Ref {
@@ -67,9 +69,36 @@ pub use stable_deref_trait::StableDeref;
 /// }
 /// ```
 ///
+/// # Safety
+///
+/// `Ref` must be the same type as `Self`, differing in nothing but lifetimes, or, for smart pointers
+/// and containers, the same type as the value that `Self` dereferences to. Lifetimes in `Ref` must not
+/// outlive `'slf`, and `as_self` must return `self` or the dereferenced value.
+///
+/// Unsafe code relies on this. `[T]` is reinterpreted in place as `[T::Ref]`, which reads out of
+/// bounds if the two types have a different layout, and [`SelfCell`] relies on `Ref` to never hand out
+/// a borrow that lives longer than its owner.
+///
+/// The compiler cannot check this, which is why implementing the trait requires `unsafe`:
+///
+/// ```rust,compile_fail
+/// use symbolic_common::AsSelf;
+///
+/// struct Small(u8);
+///
+/// // Without `unsafe`, `vec![Small(0)].as_self()` would read 32 bytes from a 1 byte allocation.
+/// impl AsSelf<'_> for Small {
+///     type Ref = [u64; 4];
+///
+///     fn as_self(&self) -> &Self::Ref {
+///         &[0; 4]
+///     }
+/// }
+/// ```
+///
 /// [`SelfCell`]: struct.SelfCell.html
 /// [`ByteView`]: struct.ByteView.html
-pub trait AsSelf<'slf> {
+pub unsafe trait AsSelf<'slf> {
     /// The `Self` type with `'slf` lifetimes, returned by `as_self`.
     type Ref: ?Sized;
 
@@ -77,7 +106,8 @@ pub trait AsSelf<'slf> {
     fn as_self(&'slf self) -> &'slf Self::Ref;
 }
 
-impl AsSelf<'_> for u8 {
+// SAFETY: `Ref` is `Self`.
+unsafe impl AsSelf<'_> for u8 {
     type Ref = u8;
 
     fn as_self(&self) -> &Self::Ref {
@@ -85,7 +115,8 @@ impl AsSelf<'_> for u8 {
     }
 }
 
-impl AsSelf<'_> for str {
+// SAFETY: `Ref` is `Self`.
+unsafe impl AsSelf<'_> for str {
     type Ref = str;
 
     fn as_self(&self) -> &Self::Ref {
@@ -93,7 +124,9 @@ impl AsSelf<'_> for str {
     }
 }
 
-impl<'slf, T> AsSelf<'slf> for [T]
+// SAFETY: `T::Ref` is `T` with its lifetimes shortened to `'slf`, so `[T::Ref]` is `[T]` with its lifetimes
+// shortened to `'slf`.
+unsafe impl<'slf, T> AsSelf<'slf> for [T]
 where
     T: AsSelf<'slf>,
     T::Ref: Sized,
@@ -101,11 +134,14 @@ where
     type Ref = [T::Ref];
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
+        // SAFETY: `AsSelf` requires `T::Ref` to be `T` with different lifetimes, so both slices have the
+        // same layout.
         unsafe { &*(self as *const [T] as *const [T::Ref]) }
     }
 }
 
-impl<'slf, T> AsSelf<'slf> for &'slf T
+// SAFETY: Defers to the implementation of the dereferenced value.
+unsafe impl<'slf, T> AsSelf<'slf> for &'slf T
 where
     T: AsSelf<'slf> + ?Sized,
 {
@@ -116,7 +152,8 @@ where
     }
 }
 
-impl<'slf, T> AsSelf<'slf> for &'slf mut T
+// SAFETY: Defers to the implementation of the dereferenced value.
+unsafe impl<'slf, T> AsSelf<'slf> for &'slf mut T
 where
     T: AsSelf<'slf> + ?Sized,
 {
@@ -127,7 +164,8 @@ where
     }
 }
 
-impl<'slf, T> AsSelf<'slf> for Vec<T>
+// SAFETY: Defers to the implementation of the dereferenced value.
+unsafe impl<'slf, T> AsSelf<'slf> for Vec<T>
 where
     T: AsSelf<'slf>,
     T::Ref: Sized,
@@ -139,7 +177,8 @@ where
     }
 }
 
-impl<'slf, T> AsSelf<'slf> for std::rc::Rc<T>
+// SAFETY: Defers to the implementation of the dereferenced value.
+unsafe impl<'slf, T> AsSelf<'slf> for std::rc::Rc<T>
 where
     T: AsSelf<'slf>,
 {
@@ -150,7 +189,8 @@ where
     }
 }
 
-impl<'slf, T> AsSelf<'slf> for std::sync::Arc<T>
+// SAFETY: Defers to the implementation of the dereferenced value.
+unsafe impl<'slf, T> AsSelf<'slf> for std::sync::Arc<T>
 where
     T: AsSelf<'slf>,
 {
@@ -189,7 +229,8 @@ where
 ///
 /// struct Foo<'a>(&'a str);
 ///
-/// impl<'slf> AsSelf<'slf> for Foo<'_> {
+/// // SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+/// unsafe impl<'slf> AsSelf<'slf> for Foo<'_> {
 ///     type Ref = Foo<'slf>;
 ///
 ///     fn as_self(&'slf self) -> &Self::Ref {
@@ -287,7 +328,8 @@ where
     ///
     /// struct Foo<'a>(&'a str);
     ///
-    /// impl<'slf> AsSelf<'slf> for Foo<'_> {
+    /// // SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+    /// unsafe impl<'slf> AsSelf<'slf> for Foo<'_> {
     ///     type Ref = Foo<'slf>;
     ///
     ///     fn as_self(&'slf self) -> &Self::Ref {
@@ -359,7 +401,8 @@ mod tests {
         }
     }
 
-    impl<'slf> AsSelf<'slf> for Foo<'_> {
+    // SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+    unsafe impl<'slf> AsSelf<'slf> for Foo<'_> {
         type Ref = Foo<'slf>;
 
         fn as_self(&'slf self) -> &'slf Self::Ref {
