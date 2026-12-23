@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Breaking Changes**
+
+- `AsSelf` is now an `unsafe` trait. Implementations need to be written as `unsafe impl` and guarantee that `Ref` is the same type as `Self` up to lifetimes. ([#1263](https://github.com/getsentry/symbolic/pull/1263))
+
 ## 14.0.0-alpha.10
 
 **Breaking Changes**
