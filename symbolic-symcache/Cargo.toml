@@ -30,6 +30,7 @@ watto = { workspace = true }
 [dev-dependencies]
 criterion = { workspace = true }
 insta = { workspace = true, features = ["filters"] }
+proptest = { workspace = true }
 symbolic-testutils = { path = "../symbolic-testutils" }
 symbolic-debuginfo = { path = "../symbolic-debuginfo", features = ["wasm-sourcemap"] }
 

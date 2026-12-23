@@ -2642,6 +2642,7 @@ dependencies = [
  "hashbrown 0.17.1",
  "indexmap",
  "insta",
+ "proptest",
  "symbolic-common",
  "symbolic-debuginfo",
  "symbolic-il2cpp",

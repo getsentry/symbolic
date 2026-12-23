@@ -1,6 +1,7 @@
 pub mod convert;
 pub mod lookup;
 pub mod raw;
+pub mod sparse;
 
 use symbolic_common::Arch;
 use watto::StringTable;
@@ -15,7 +16,7 @@ pub struct SymCache<'data> {
     pub files: &'data [raw::File],
     pub functions: &'data [raw::Function],
     pub source_locations: &'data [raw::SourceLocation],
-    pub ranges: &'data [raw::Range],
+    pub ranges: sparse::IndexReader<'data, raw::Range>,
     pub string_bytes: &'data [u8],
     pub variable_header: Option<&'data raw::VariableHeader>,
     pub function_variables: &'data [raw::FunctionVariables],
@@ -71,9 +72,12 @@ impl<'data> SymCache<'data> {
             return Err(ErrorKind::InvalidRanges.into());
         }
 
-        let ranges = reader
-            .read_slice_aligned(8, header.num_ranges)
-            .ok_or(ErrorKind::InvalidRanges)?;
+        let ranges = match header.range_sparse_index {
+            0 => sparse::Index::disabled(),
+            _ => sparse::Index::enabled(),
+        }
+        .read(reader, header.num_ranges as usize)
+        .ok_or(ErrorKind::InvalidRanges)?;
 
         let expected = header.string_bytes as usize;
         reader
@@ -101,6 +105,11 @@ impl<'data> SymCache<'data> {
             types: &[],
             structure_members: &[],
         };
+
+        // Due to compatibility reasons the sparse index is separately stored from the actual data,
+        // in V10 this should be corrected and keys + sparse index should live in a single byte
+        // slice.
+        cache.ranges = ranges.with_index(reader).ok_or(ErrorKind::InvalidRanges)?;
 
         if header.variable_header == raw::VARIABLE_HEADER_VERSION {
             reader.align_to(8).ok_or(ErrorKind::InvalidVariableHeader)?;

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Features**:
+
+- Optionally serialize a sparse index for ranges in SymCaches. ([#1264](https://github.com/getsentry/symbolic/pull/1264))
+
 ## 14.0.0-alpha.10
 
 **Breaking Changes**

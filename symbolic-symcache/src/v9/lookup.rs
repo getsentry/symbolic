@@ -30,12 +30,11 @@ impl<'data> SymCache<'data> {
 
         // The ranges section indexes into the tail of the source locations
         // section; `SymCache::parse` rejects caches violating that relationship.
-        let source_location_start = (self.source_locations.len() - self.ranges.len()) as u32;
-        let mut source_location_idx = match self.ranges.binary_search_by_key(&addr, |r| r.0) {
-            Ok(idx) => source_location_start + idx as u32,
-            Err(0) => u32::MAX,
-            Err(idx) => source_location_start + idx as u32 - 1,
-        };
+        let source_location_start = (self.source_locations.len() - self.ranges.keys().len()) as u32;
+        let mut source_location_idx = self
+            .ranges
+            .lookup(&raw::Range(addr))
+            .map_or(u32::MAX, |idx| source_location_start + idx as u32);
 
         if let Some(source_location) = self.source_locations.get(source_location_idx as usize)
             && *source_location == raw::NO_SOURCE_LOCATION
@@ -501,8 +500,11 @@ impl<'data> Iterator for VariableLocations<'data> {
 #[cfg(test)]
 mod tests {
     use symbolic_common::DebugId;
+    use watto::Pod;
 
     use super::*;
+    use crate::utils::Reader;
+    use crate::v9::sparse::Index;
 
     /// A symcache whose source locations are inlined into each other in a cycle.
     ///
@@ -519,7 +521,8 @@ mod tests {
             num_ranges: 1,
             string_bytes: 0,
             variable_header: 0,
-            _reserved: [0; 14],
+            range_sparse_index: 0,
+            _reserved: [0; _],
         };
 
         let functions = [raw::Function {
@@ -547,7 +550,12 @@ mod tests {
             files: &[],
             functions: &functions,
             source_locations: &source_locations,
-            ranges: &ranges,
+            ranges: Index::disabled()
+                .read(
+                    &mut Reader::new(ranges.as_bytes()),
+                    header.num_ranges as usize,
+                )
+                .unwrap(),
             string_bytes: &[],
             variable_header: None,
             function_variables: &[],
