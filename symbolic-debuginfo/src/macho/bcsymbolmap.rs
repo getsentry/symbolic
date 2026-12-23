@@ -75,7 +75,8 @@ impl From<BcSymbolMapErrorKind> for BcSymbolMapError {
     }
 }
 
-impl<'slf> AsSelf<'slf> for BcSymbolMap<'_> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf> AsSelf<'slf> for BcSymbolMap<'_> {
     type Ref = BcSymbolMap<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
