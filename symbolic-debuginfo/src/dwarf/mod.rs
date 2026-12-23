@@ -1988,7 +1988,8 @@ impl<'d> DwarfInfo<'d> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for DwarfInfo<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for DwarfInfo<'d> {
     type Ref = DwarfInfo<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
