@@ -178,7 +178,8 @@ impl fmt::Debug for WasmObject<'_> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for WasmObject<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for WasmObject<'d> {
     type Ref = WasmObject<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
