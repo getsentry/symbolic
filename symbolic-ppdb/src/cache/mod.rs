@@ -219,7 +219,8 @@ impl std::fmt::Debug for PortablePdbCache<'_> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for PortablePdbCache<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for PortablePdbCache<'d> {
     type Ref = PortablePdbCache<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {

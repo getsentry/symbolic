@@ -356,7 +356,8 @@ impl<'data> Object<'data> {
     }
 }
 
-impl<'slf, 'data: 'slf> AsSelf<'slf> for Object<'data> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'data: 'slf> AsSelf<'slf> for Object<'data> {
     type Ref = Object<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
@@ -364,7 +365,8 @@ impl<'slf, 'data: 'slf> AsSelf<'slf> for Object<'data> {
     }
 }
 
-impl<'slf, 'data: 'slf> AsSelf<'slf> for ObjectDebugSession<'data> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'data: 'slf> AsSelf<'slf> for ObjectDebugSession<'data> {
     type Ref = ObjectDebugSession<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
@@ -780,7 +782,8 @@ impl<'d> Archive<'d> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for Archive<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for Archive<'d> {
     type Ref = Archive<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {

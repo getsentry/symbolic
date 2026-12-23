@@ -110,11 +110,12 @@ Shared unsafe code and language bindings:
 ## Security Invariants
 
 - **INV-1** Parsing or reading any input, including a malformed cache file,
-  never causes undefined behaviour: no out-of-bounds access, use after free,
-  or data race. Unsafe code is confined to `symbolic-cabi`, `Pod` casts in the
-  cache format raw modules, `SelfCell` in `symbolic-common/src/cell.rs`, and the
-  C++ Swift demangler behind `symbolic_demangle_swift`. Enforced by: Rust
-  bounds checks; length-checked `Pod` casts; output buffer size checks in
+  never causes undefined behaviour: no out-of-bounds access, use after free, or
+  data race. Unsafe code is confined to `symbolic-cabi`, `Pod` casts in the
+  cache format raw modules, `SelfCell` in `symbolic-common/src/cell.rs`, the
+  `AsSelf` implementations it relies on, and the C++ Swift demangler behind
+  `symbolic_demangle_swift`. Enforced by: Rust bounds checks; length-checked
+  `Pod` casts; output buffer size checks in
   `symbolic-demangle/src/swiftdemangle.cpp`.
 - **INV-2** Parsing or demangling untrusted input terminates without aborting,
   overflowing the stack, or looping forever. Recursion over input structure is

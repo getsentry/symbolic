@@ -323,7 +323,8 @@ impl fmt::Debug for PdbObject<'_> {
     }
 }
 
-impl<'slf, 'data: 'slf> AsSelf<'slf> for PdbObject<'data> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'data: 'slf> AsSelf<'slf> for PdbObject<'data> {
     type Ref = PdbObject<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
@@ -687,7 +688,8 @@ impl<'d> PdbDebugInfo<'d> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for PdbDebugInfo<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for PdbDebugInfo<'d> {
     type Ref = PdbDebugInfo<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {

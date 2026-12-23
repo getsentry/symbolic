@@ -206,7 +206,8 @@ impl<'data> SymCache<'data> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for SymCache<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for SymCache<'d> {
     type Ref = SymCache<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {

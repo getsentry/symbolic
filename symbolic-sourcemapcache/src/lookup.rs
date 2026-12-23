@@ -79,7 +79,8 @@ pub struct SourceMapCache<'data> {
     string_bytes: &'data [u8],
 }
 
-impl<'slf, 'a: 'slf> AsSelf<'slf> for SourceMapCache<'a> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'a: 'slf> AsSelf<'slf> for SourceMapCache<'a> {
     type Ref = SourceMapCache<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {

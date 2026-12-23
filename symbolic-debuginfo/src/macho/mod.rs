@@ -324,7 +324,8 @@ impl fmt::Debug for MachObject<'_> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for MachObject<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for MachObject<'d> {
     type Ref = MachObject<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
@@ -604,7 +605,8 @@ impl fmt::Debug for FatMachO<'_> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for FatMachO<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for FatMachO<'d> {
     type Ref = FatMachO<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
@@ -720,7 +722,8 @@ impl<'d> MachArchive<'d> {
     }
 }
 
-impl<'slf, 'd: 'slf> AsSelf<'slf> for MachArchive<'d> {
+// SAFETY: `Ref` is `Self` with its lifetime shortened to `'slf`.
+unsafe impl<'slf, 'd: 'slf> AsSelf<'slf> for MachArchive<'d> {
     type Ref = MachArchive<'slf>;
 
     fn as_self(&'slf self) -> &'slf Self::Ref {
