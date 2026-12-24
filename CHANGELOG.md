@@ -25,6 +25,10 @@
 - Add `FileInfo::name_bytes` and `FileInfo::dir_bytes`, which return the raw bytes of the file name and directory without UTF-8 validation. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
 - Export `__wbg_reset_state` from `@sentry/symbolic`, which replaces the WASM instance after a trap so later calls work again. ([#1251](https://github.com/getsentry/symbolic/pull/1251))
 
+**Fixes**
+
+- Skip the expensive and unused linking of opaque return types to their declaration in the vendored Swift demangler. ([#1247](https://github.com/getsentry/symbolic/pull/1247))
+
 **Performance**
 
 - Look up the Source Server information of PDB line records once per file instead of once per line, which avoids building and normalizing the path of the file for every line. This makes iterating the functions of PDBs with a Source Server stream up to 28% faster. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
