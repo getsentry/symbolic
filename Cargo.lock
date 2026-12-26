@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "addr2line"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "anyhow",
  "clap",
@@ -581,7 +581,7 @@ dependencies = [
 
 [[package]]
 name = "debuginfo_debug"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "anyhow",
  "clap",
@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "dump_cfi"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "anyhow",
  "clap",
@@ -619,7 +619,7 @@ dependencies = [
 
 [[package]]
 name = "dump_sources"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "clap",
  "symbolic",
@@ -708,12 +708,6 @@ name = "fnv"
 version = "1.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
-
-[[package]]
-name = "foldhash"
-version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d9c4f5dac5e15c24eb999c26181a6ca40b39fe946cbe4c263c7209467bc83af2"
 
 [[package]]
 name = "foldhash"
@@ -843,24 +837,13 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.15.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf151400ff0baff5465007dd2f3e717f3fe502074ca563069ce3a6629d07b289"
-dependencies = [
- "allocator-api2",
- "equivalent",
- "foldhash 0.1.5",
-]
-
-[[package]]
-name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
 dependencies = [
  "allocator-api2",
  "equivalent",
- "foldhash 0.2.0",
+ "foldhash",
  "serde",
  "serde_core",
 ]
@@ -1354,7 +1337,7 @@ dependencies = [
 
 [[package]]
 name = "minidump_stackwalk"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "async-trait",
  "clap",
@@ -1515,7 +1498,7 @@ dependencies = [
 
 [[package]]
 name = "object_debug"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "clap",
  "symbolic",
@@ -2278,7 +2261,7 @@ dependencies = [
 
 [[package]]
 name = "sourcemapcache_debug"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "anyhow",
  "clap",
@@ -2478,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "symbolic-cfi",
  "symbolic-common",
@@ -2493,7 +2476,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-cabi"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "sourcemap",
  "symbolic",
@@ -2502,7 +2485,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-cfi"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "insta",
  "similar-asserts",
@@ -2514,7 +2497,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-common"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "debugid",
  "memmap2",
@@ -2530,7 +2513,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-debuginfo"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "bitflags",
  "criterion",
@@ -2571,7 +2554,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-debuginfo-common"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "goblin",
  "pdb2",
@@ -2582,7 +2565,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-debuginfo-inspect"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "goblin",
  "pdb2",
@@ -2596,7 +2579,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-demangle"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "bitflags",
  "cc",
@@ -2610,7 +2593,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-il2cpp"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "indexmap",
  "insta",
@@ -2622,7 +2605,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-ppdb"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "flate2",
  "indexmap",
@@ -2639,7 +2622,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-sourcemapcache"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "itertools 0.14.0",
  "js-source-scopes",
@@ -2653,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-symcache"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "criterion",
  "hashbrown 0.17.1",
@@ -2670,11 +2653,11 @@ dependencies = [
 
 [[package]]
 name = "symbolic-testutils"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 
 [[package]]
 name = "symbolic-unreal"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "anylog",
  "bytes",
@@ -2693,7 +2676,7 @@ dependencies = [
 
 [[package]]
 name = "symbolic-wasm"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "js-sys",
  "serde",
@@ -2707,7 +2690,7 @@ dependencies = [
 
 [[package]]
 name = "symcache_debug"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "anyhow",
  "clap",
@@ -2980,7 +2963,7 @@ checksum = "b4ac048d71ede7ee76d585517add45da530660ef4390e49b098733c6e897f254"
 
 [[package]]
 name = "unreal_engine_crash"
-version = "14.0.0-alpha.9"
+version = "14.0.0-alpha.10"
 dependencies = [
  "clap",
  "symbolic",
@@ -3177,11 +3160,11 @@ dependencies = [
 
 [[package]]
 name = "watto"
-version = "0.2.0"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bfbc1480663d640f8c9f7a1ac70922eea60ac16fea79df883177df3bc7bb8b49"
+checksum = "0ea117f95cf3fd54fafbe2565f8a6b78382ba0804b67dde0baa738045c014803"
 dependencies = [
- "hashbrown 0.15.2",
+ "hashbrown 0.17.1",
  "leb128",
  "thiserror",
 ]

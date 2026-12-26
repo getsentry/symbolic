@@ -15,7 +15,9 @@ pub mod sourcebundle;
 pub mod wasm;
 
 mod detection;
+mod size;
 mod types;
 
 pub use detection::{peek_archive, peek_object};
+pub use size::{CheckedSize, SizeError, UntrustedSize};
 pub use types::*;

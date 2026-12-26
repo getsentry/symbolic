@@ -195,6 +195,50 @@ fn test_debug_session_source_by_path() {
     );
 }
 
+#[test]
+#[wasm_bindgen_test::wasm_bindgen_test]
+fn test_source_bundle_writer_add_file() {
+    use symbolic_wasm::debuginfo::sourcebundle::SourceBundleWriter;
+
+    let mut writer = SourceBundleWriter::new().unwrap();
+    writer.set_attribute(
+        "debug_id".into(),
+        "3249d99d-0c40-4931-8610-f4e4fb0b6936-1".into(),
+    );
+    writer.set_attribute("object_name".into(), "main.pdb".into());
+    writer.set_attribute("arch".into(), "x86_64".into());
+
+    assert!(
+        writer
+            .add_file(r"C:\src\main.cpp", b"int main() {}\n")
+            .unwrap()
+    );
+    // Not valid UTF-8, so it is skipped rather than failing the bundle.
+    assert!(!writer.add_file(r"C:\src\data.bin", &[0xff, 0xfe]).unwrap());
+    assert!(!writer.is_empty());
+
+    let bundle = writer.finish().unwrap();
+    let archive = Archive::new(bundle).unwrap();
+    assert_eq!(archive.file_format(), "sourcebundle");
+
+    let objects = archive.objects().unwrap();
+    assert_eq!(objects.len(), 1);
+    assert_eq!(
+        objects[0].debug_id(),
+        "3249d99d-0c40-4931-8610-f4e4fb0b6936-1"
+    );
+
+    let session = objects[0].debug_session().unwrap();
+    let source = session.source_by_path(r"C:\src\main.cpp").unwrap().unwrap();
+    assert_eq!(source.contents.as_deref(), Some("int main() {}\n"));
+    assert!(
+        session
+            .source_by_path(r"C:\src\data.bin")
+            .unwrap()
+            .is_none()
+    );
+}
+
 #[cfg(target_arch = "wasm32")]
 mod wasm_only {
     use super::*;

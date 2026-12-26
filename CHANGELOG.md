@@ -1,5 +1,23 @@
 # Changelog
 
+## 14.0.0-alpha.10
+
+**Breaking Changes**
+
+- `SourceBundleWriter::add_file` and `has_file` now sanitize paths the way `write_object` does. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+
+**Features**
+
+- Add `SourceBundleWriter.addFile` and `finish` to `@sentry/symbolic`. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+
+**Fixes**
+
+- Skip zlib-compressed ELF sections when decompression stops before the end of the stream. ([#1258](https://github.com/getsentry/symbolic/pull/1258))
+
+**Performance**
+
+- Trim unused buffer capacity when an ELF section decompresses to fewer bytes than declared. ([#1258](https://github.com/getsentry/symbolic/pull/1258))
+
 ## 14.0.0-alpha.9
 
 **Features**

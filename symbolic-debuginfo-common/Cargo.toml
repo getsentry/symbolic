@@ -19,7 +19,7 @@ pdb = ["dep:pdb2", "dep:symbolic-common"]
 [dependencies]
 goblin = { workspace = true, optional = true, features = ["mach32", "mach64", "std"] }
 pdb2 = { workspace = true, optional = true }
-symbolic-common = { version = "14.0.0-alpha.9", path = "../symbolic-common", optional = true }
+symbolic-common = { version = "14.0.0-alpha.10", path = "../symbolic-common", optional = true }
 serde = { workspace = true }
 
 [dev-dependencies]
