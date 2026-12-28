@@ -275,7 +275,15 @@ impl<'a> SymCacheConverter<'a> {
 
             // Walk three iterators. All of these are already sorted by address.
             let mut line_iter = function.lines.iter();
-            let mut call_location_iter = call_locations.iter();
+            // All inlinees of a function share these. Start at the one for the first line instead of
+            // going through all of them for every inlinee.
+            let first_call_location = function.lines.first().map_or(0, |line| {
+                let (start, _) = line_boundaries(line.address, line.size);
+                call_locations
+                    .partition_point(|location| location.0 <= start)
+                    .saturating_sub(1)
+            });
+            let mut call_location_iter = call_locations[first_call_location..].iter();
             let mut inline_iter = inlinee_ranges.into_iter();
 
             // call_locations is non-empty, so the first element always exists.
