@@ -406,6 +406,8 @@ impl<W: Write> AsciiCfiWriter<W> {
     /// Sets the maximum length of a chained `UNWIND_INFO` list to follow for a
     /// single function. Chains longer than this cause [`process`](Self::process)
     /// to fail with [`CfiErrorKind::ExceededUnwindChainLength`].
+    ///
+    /// Cyclic chains fail with the same error even if no limit is set.
     pub fn max_unwind_chain_len(mut self, max_unwind_chain_len: Option<usize>) -> Self {
         self.max_unwind_chain_len = max_unwind_chain_len;
         self
@@ -1132,6 +1134,11 @@ impl<W: Write> AsciiCfiWriter<W> {
             saved_regs.clear();
 
             let mut next_function = Some(function);
+            // The chain comes from the file and may loop back on itself. Detect that with
+            // Brent's algorithm: compare each entry with a marker that moves forward at
+            // powers of two.
+            let mut marker = function.unwind_info_address;
+            let (mut steps, mut power) = (0u64, 1u64);
             for _ in 0..self.max_unwind_chain_len.unwrap_or(usize::MAX) {
                 let Some(next) = next_function else {
                     break;
@@ -1236,6 +1243,18 @@ impl<W: Write> AsciiCfiWriter<W> {
                 }
 
                 next_function = unwind_info.chained_info;
+
+                if let Some(chained) = next_function {
+                    if chained.unwind_info_address == marker {
+                        return Err(CfiErrorKind::ExceededUnwindChainLength.into());
+                    }
+                    steps += 1;
+                    if steps == power {
+                        marker = chained.unwind_info_address;
+                        steps = 0;
+                        power *= 2;
+                    }
+                }
             }
 
             // If we reached the `MAX_UNWIND_CHAIN_LEN` limit treat the input as malformed data.
