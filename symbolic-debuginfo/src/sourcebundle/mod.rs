@@ -581,6 +581,10 @@ fn parse_manifest(
     max_size: u64,
 ) -> Result<SourceBundleManifest, SourceBundleError> {
     let mut manifest_bytes = Vec::new();
+    // Read one byte past the limit so a manifest that is exactly
+    // `max_size` bytes long is accepted, while anything larger is
+    // detected by the length check below instead of being silently
+    // truncated at the limit.
     manifest_file
         .take(max_size + 1)
         .read_to_end(&mut manifest_bytes)
