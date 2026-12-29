@@ -472,6 +472,7 @@ impl<'a> SymCacheConverter<'a> {
             // Now it's time to recurse.
             // Process our inlinees.
             if !callee_call_locations.is_empty() {
+                debug_assert!(callee_call_locations.is_sorted_by_key(|loc| loc.0));
                 let callee_call_locations: Rc<[(u32, u32)]> = Rc::from(callee_call_locations);
                 for inlinee in function.inlinees.iter().rev() {
                     let function = InProgressFunction {
