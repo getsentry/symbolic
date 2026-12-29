@@ -4,7 +4,7 @@
 
 **Performance**
 
-- Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls.
+- Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls. ([#1266](https://github.com/getsentry/symbolic/pull/1266))
 
 ## 14.0.0-alpha.10
 
