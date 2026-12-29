@@ -383,7 +383,13 @@ pub fn shorten_path(path: &str, length: usize) -> Cow<'_, str> {
     if rv.len() > max_len || rest.is_empty() {
         let basename = path.rsplit(is_path_separator).next().unwrap();
         if basename.len() > max_len {
-            return Cow::Owned(format!("...{}", &basename[basename.len() - max_len + 1..]));
+            // The computed offset can fall inside a multi-byte character;
+            // advance to the next character boundary so slicing cannot panic.
+            let mut start = basename.len() - max_len + 1;
+            while !basename.is_char_boundary(start) {
+                start += 1;
+            }
+            return Cow::Owned(format!("...{}", &basename[start..]));
         } else {
             return Cow::Owned(format!("...{final_sep}{basename}"));
         }
@@ -634,6 +640,17 @@ mod tests {
 
         assert_eq!(shorten_path("아이쿱 조합원 앱카드", 9), "아...");
         assert_eq!(shorten_path("아이쿱 조합원 앱카드", 20), "...ᆸ카드");
+
+        // The byte offset computed for the basename suffix can fall inside a
+        // multi-byte character; shortening must not panic on such paths.
+        assert_eq!(
+            shorten_path(&format!("/{}", "é".repeat(20)), 22),
+            format!("...{}", "é".repeat(8))
+        );
+        assert_eq!(
+            shorten_path(&format!("/{}", "🙂".repeat(10)), 22),
+            format!("...{}", "🙂".repeat(4))
+        );
     }
 
     #[test]
