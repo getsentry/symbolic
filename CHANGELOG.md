@@ -9,6 +9,7 @@
 **Performance**
 
 - Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls. ([#1266](https://github.com/getsentry/symbolic/pull/1266))
+- Check only the requested part of an embedded source as UTF-8 in `SourceMapCache::lookup`, so the cost of a lookup no longer grows with the size of the source file. ([#1272](https://github.com/getsentry/symbolic/pull/1272))
 
 ## 14.0.0-alpha.10
 
