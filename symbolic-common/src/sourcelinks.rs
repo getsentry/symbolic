@@ -48,6 +48,24 @@ impl PartialOrd for Pattern {
     }
 }
 
+/// Turns a file path into a URL path: `\` becomes `/` and unsafe bytes are percent-encoded.
+fn escape_path(path: &str) -> String {
+    let mut escaped = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        match byte {
+            b'/' | b'\\' => escaped.push('/'),
+            b'-' | b'.' | b'_' | b'~' => escaped.push(byte.into()),
+            // Legal in a URL path. `&` and `+` stay encoded because `*` can be in a query string.
+            b'!' | b'$' | b'\'' | b'(' | b')' | b',' | b';' | b'=' | b'@' => {
+                escaped.push(byte.into())
+            }
+            _ if byte.is_ascii_alphanumeric() => escaped.push(byte.into()),
+            _ => escaped.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    escaped
+}
+
 /// A structure mapping source file paths to remote locations.
 ///
 /// # Example
@@ -104,10 +122,7 @@ impl SourceLinkMappings {
                 }
                 Pattern::Prefix(value) => {
                     if path_lower.starts_with(value) {
-                        let replacement = path
-                            .get(value.len()..)
-                            .unwrap_or_default()
-                            .replace('\\', "/");
+                        let replacement = escape_path(path.get(value.len()..).unwrap_or_default());
                         return Some(target.replacen('*', &replacement, 1));
                     }
                 }
@@ -168,6 +183,27 @@ mod tests {
         assert_eq!(
             mappings.resolve("/home/user/src/Path/TO/file.txt").unwrap(),
             "https://linux.com/Path/TO/file.txt"
+        );
+    }
+
+    #[test]
+    fn test_mapping_escapes_path() {
+        let mappings = SourceLinkMappings::new([
+            ("C:\\src\\*", "https://example.com/a%20b/*?v=1"),
+            ("C:\\one file.cs", "https://example.com/one%20file.cs"),
+        ]);
+
+        assert_eq!(
+            mappings.resolve("C:\\src\\C#\\My File?100%.cs").unwrap(),
+            "https://example.com/a%20b/C%23/My%20File%3F100%25.cs?v=1"
+        );
+        assert_eq!(
+            mappings.resolve("C:\\src\\\u{e9}/a-b_c.d~e").unwrap(),
+            "https://example.com/a%20b/%C3%A9/a-b_c.d~e?v=1"
+        );
+        assert_eq!(
+            mappings.resolve("c:\\one file.cs").unwrap(),
+            "https://example.com/one%20file.cs"
         );
     }
 }
