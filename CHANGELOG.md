@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Features**
+
+- Resolve PDB variables that live in the lower part of a general purpose register, such as `EAX`, `AL`, `R8D` or `W0`, to the full register. ([#1270](https://github.com/getsentry/symbolic/pull/1270))
+
 **Fixes**
 
 - Do not panic in `shorten_path` when the computed suffix offset falls inside a multi-byte character in the file name. ([#1269](https://github.com/getsentry/symbolic/pull/1269))

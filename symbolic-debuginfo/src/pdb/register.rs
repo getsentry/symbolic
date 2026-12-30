@@ -24,6 +24,11 @@ pub fn frame_base(cpu: CpuFamily, encoded: u8) -> Option<symbolic::Register> {
 }
 
 /// Translates a CodeView register number using the CPU family's register set.
+///
+/// CodeView has separate numbers for the narrower views of a general purpose register, such as
+/// `EAX`, `AX` and `AL` for `RAX`. Views that start at bit 0 translate to the full register, as in
+/// DWARF, where the width comes from the type of the variable. `AH`, `BH`, `CH` and `DH` start at
+/// bit 8 and have no translation.
 pub fn to_symbolic(cpu: CpuFamily, register: pdb::Register) -> Option<symbolic::Register> {
     match cpu {
         CpuFamily::Intel32 => intel32(register.0.try_into().ok()?).map(Into::into),
@@ -41,14 +46,14 @@ fn intel32(register: codeview::X86Register) -> Option<symbolic::Intel32Register>
     use symbolic::Intel32Register as Reg;
 
     Some(match register {
-        Cv::EAX => Reg::Eax,
-        Cv::ECX => Reg::Ecx,
-        Cv::EDX => Reg::Edx,
-        Cv::EBX => Reg::Ebx,
-        Cv::ESP => Reg::Esp,
-        Cv::EBP => Reg::Ebp,
-        Cv::ESI => Reg::Esi,
-        Cv::EDI => Reg::Edi,
+        Cv::EAX | Cv::AX | Cv::AL => Reg::Eax,
+        Cv::ECX | Cv::CX | Cv::CL => Reg::Ecx,
+        Cv::EDX | Cv::DX | Cv::DL => Reg::Edx,
+        Cv::EBX | Cv::BX | Cv::BL => Reg::Ebx,
+        Cv::ESP | Cv::SP => Reg::Esp,
+        Cv::EBP | Cv::BP => Reg::Ebp,
+        Cv::ESI | Cv::SI => Reg::Esi,
+        Cv::EDI | Cv::DI => Reg::Edi,
         Cv::EIP => Reg::Eip,
         Cv::EFLAGS => Reg::Eflags,
         Cv::ST0 => Reg::St0,
@@ -93,22 +98,22 @@ fn amd64(register: codeview::AMD64Register) -> Option<symbolic::Amd64Register> {
     use symbolic::Amd64Register as Reg;
 
     Some(match register {
-        Cv::RAX => Reg::Rax,
-        Cv::RDX => Reg::Rdx,
-        Cv::RCX => Reg::Rcx,
-        Cv::RBX => Reg::Rbx,
-        Cv::RSI => Reg::Rsi,
-        Cv::RDI => Reg::Rdi,
-        Cv::RBP => Reg::Rbp,
-        Cv::RSP => Reg::Rsp,
-        Cv::R8 => Reg::R8,
-        Cv::R9 => Reg::R9,
-        Cv::R10 => Reg::R10,
-        Cv::R11 => Reg::R11,
-        Cv::R12 => Reg::R12,
-        Cv::R13 => Reg::R13,
-        Cv::R14 => Reg::R14,
-        Cv::R15 => Reg::R15,
+        Cv::RAX | Cv::EAX | Cv::AX | Cv::AL => Reg::Rax,
+        Cv::RDX | Cv::EDX | Cv::DX | Cv::DL => Reg::Rdx,
+        Cv::RCX | Cv::ECX | Cv::CX | Cv::CL => Reg::Rcx,
+        Cv::RBX | Cv::EBX | Cv::BX | Cv::BL => Reg::Rbx,
+        Cv::RSI | Cv::ESI | Cv::SI | Cv::SIL => Reg::Rsi,
+        Cv::RDI | Cv::EDI | Cv::DI | Cv::DIL => Reg::Rdi,
+        Cv::RBP | Cv::EBP | Cv::BP | Cv::BPL => Reg::Rbp,
+        Cv::RSP | Cv::ESP | Cv::SP | Cv::SPL => Reg::Rsp,
+        Cv::R8 | Cv::R8D | Cv::R8W | Cv::R8B => Reg::R8,
+        Cv::R9 | Cv::R9D | Cv::R9W | Cv::R9B => Reg::R9,
+        Cv::R10 | Cv::R10D | Cv::R10W | Cv::R10B => Reg::R10,
+        Cv::R11 | Cv::R11D | Cv::R11W | Cv::R11B => Reg::R11,
+        Cv::R12 | Cv::R12D | Cv::R12W | Cv::R12B => Reg::R12,
+        Cv::R13 | Cv::R13D | Cv::R13W | Cv::R13B => Reg::R13,
+        Cv::R14 | Cv::R14D | Cv::R14W | Cv::R14B => Reg::R14,
+        Cv::R15 | Cv::R15D | Cv::R15W | Cv::R15B => Reg::R15,
         Cv::RIP => Reg::Rip,
         Cv::XMM0 => Reg::Xmm0,
         Cv::XMM1 => Reg::Xmm1,
@@ -280,37 +285,37 @@ fn arm64(register: codeview::ARM64Register) -> Option<symbolic::Arm64Register> {
     use symbolic::Arm64Register as Reg;
 
     Some(match register {
-        Cv::X0 => Reg::X0,
-        Cv::X1 => Reg::X1,
-        Cv::X2 => Reg::X2,
-        Cv::X3 => Reg::X3,
-        Cv::X4 => Reg::X4,
-        Cv::X5 => Reg::X5,
-        Cv::X6 => Reg::X6,
-        Cv::X7 => Reg::X7,
-        Cv::X8 => Reg::X8,
-        Cv::X9 => Reg::X9,
-        Cv::X10 => Reg::X10,
-        Cv::X11 => Reg::X11,
-        Cv::X12 => Reg::X12,
-        Cv::X13 => Reg::X13,
-        Cv::X14 => Reg::X14,
-        Cv::X15 => Reg::X15,
-        Cv::IP0 => Reg::X16,
-        Cv::IP1 => Reg::X17,
-        Cv::X18 => Reg::X18,
-        Cv::X19 => Reg::X19,
-        Cv::X20 => Reg::X20,
-        Cv::X21 => Reg::X21,
-        Cv::X22 => Reg::X22,
-        Cv::X23 => Reg::X23,
-        Cv::X24 => Reg::X24,
-        Cv::X25 => Reg::X25,
-        Cv::X26 => Reg::X26,
-        Cv::X27 => Reg::X27,
-        Cv::X28 => Reg::X28,
-        Cv::FP => Reg::X29,
-        Cv::LR => Reg::X30,
+        Cv::X0 | Cv::W0 => Reg::X0,
+        Cv::X1 | Cv::W1 => Reg::X1,
+        Cv::X2 | Cv::W2 => Reg::X2,
+        Cv::X3 | Cv::W3 => Reg::X3,
+        Cv::X4 | Cv::W4 => Reg::X4,
+        Cv::X5 | Cv::W5 => Reg::X5,
+        Cv::X6 | Cv::W6 => Reg::X6,
+        Cv::X7 | Cv::W7 => Reg::X7,
+        Cv::X8 | Cv::W8 => Reg::X8,
+        Cv::X9 | Cv::W9 => Reg::X9,
+        Cv::X10 | Cv::W10 => Reg::X10,
+        Cv::X11 | Cv::W11 => Reg::X11,
+        Cv::X12 | Cv::W12 => Reg::X12,
+        Cv::X13 | Cv::W13 => Reg::X13,
+        Cv::X14 | Cv::W14 => Reg::X14,
+        Cv::X15 | Cv::W15 => Reg::X15,
+        Cv::IP0 | Cv::W16 => Reg::X16,
+        Cv::IP1 | Cv::W17 => Reg::X17,
+        Cv::X18 | Cv::W18 => Reg::X18,
+        Cv::X19 | Cv::W19 => Reg::X19,
+        Cv::X20 | Cv::W20 => Reg::X20,
+        Cv::X21 | Cv::W21 => Reg::X21,
+        Cv::X22 | Cv::W22 => Reg::X22,
+        Cv::X23 | Cv::W23 => Reg::X23,
+        Cv::X24 | Cv::W24 => Reg::X24,
+        Cv::X25 | Cv::W25 => Reg::X25,
+        Cv::X26 | Cv::W26 => Reg::X26,
+        Cv::X27 | Cv::W27 => Reg::X27,
+        Cv::X28 | Cv::W28 => Reg::X28,
+        Cv::FP | Cv::W29 => Reg::X29,
+        Cv::LR | Cv::W30 => Reg::X30,
         Cv::SP => Reg::Sp,
         Cv::Q0 => Reg::V0,
         Cv::Q1 => Reg::V1,
@@ -352,15 +357,72 @@ fn arm64(register: codeview::ARM64Register) -> Option<symbolic::Arm64Register> {
 mod tests {
     use super::*;
 
-    use codeview::AMD64Register;
+    use codeview::{AMD64Register, ARM64Register, X86Register};
+    use symbolic::{Amd64Register, Arm64Register, Intel32Register};
 
-    /// Sub registers such as AL, AH, AX are not currently being mapped and supported in
-    /// `symbolic_common`, so for now there is no mapping.
+    fn amd64(register: AMD64Register) -> Option<symbolic::Register> {
+        to_symbolic(CpuFamily::Amd64, pdb::Register(register as u16))
+    }
+
+    fn intel32(register: X86Register) -> Option<symbolic::Register> {
+        to_symbolic(CpuFamily::Intel32, pdb::Register(register as u16))
+    }
+
+    fn arm64(register: ARM64Register) -> Option<symbolic::Register> {
+        to_symbolic(CpuFamily::Arm64, pdb::Register(register as u16))
+    }
+
     #[test]
-    fn test_sub_register() {
-        assert_eq!(
-            to_symbolic(CpuFamily::Amd64, pdb::Register(AMD64Register::AL as u16)),
-            None
-        );
+    fn test_sub_register_amd64() {
+        use AMD64Register as Cv;
+
+        for register in [Cv::RAX, Cv::EAX, Cv::AX, Cv::AL] {
+            assert_eq!(amd64(register), Some(Amd64Register::Rax.into()));
+        }
+        for register in [Cv::RSI, Cv::ESI, Cv::SI, Cv::SIL] {
+            assert_eq!(amd64(register), Some(Amd64Register::Rsi.into()));
+        }
+        for register in [Cv::R8, Cv::R8D, Cv::R8W, Cv::R8B] {
+            assert_eq!(amd64(register), Some(Amd64Register::R8.into()));
+        }
+    }
+
+    #[test]
+    fn test_sub_register_intel32() {
+        use X86Register as Cv;
+
+        for register in [Cv::EAX, Cv::AX, Cv::AL] {
+            assert_eq!(intel32(register), Some(Intel32Register::Eax.into()));
+        }
+        for register in [Cv::EDI, Cv::DI] {
+            assert_eq!(intel32(register), Some(Intel32Register::Edi.into()));
+        }
+    }
+
+    #[test]
+    fn test_sub_register_arm64() {
+        use ARM64Register as Cv;
+
+        for (register, expected) in [
+            (Cv::W0, Arm64Register::X0),
+            (Cv::W16, Arm64Register::X16),
+            (Cv::W29, Arm64Register::X29),
+            (Cv::W30, Arm64Register::X30),
+        ] {
+            assert_eq!(arm64(register), Some(expected.into()));
+        }
+    }
+
+    /// `AH`, `BH`, `CH` and `DH` do not start at bit 0, and a plain register cannot express that.
+    #[test]
+    fn test_high_byte_register() {
+        use {AMD64Register as Amd64, X86Register as X86};
+
+        for register in [Amd64::AH, Amd64::BH, Amd64::CH, Amd64::DH] {
+            assert_eq!(amd64(register), None);
+        }
+        for register in [X86::AH, X86::BH, X86::CH, X86::DH] {
+            assert_eq!(intel32(register), None);
+        }
     }
 }
