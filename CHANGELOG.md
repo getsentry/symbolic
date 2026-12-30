@@ -9,6 +9,7 @@
 **Performance**
 
 - Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls. ([#1266](https://github.com/getsentry/symbolic/pull/1266))
+- Release the unused capacity of PDB line records. This reduces the peak memory of building a SymCache from PDBs with large assembly modules, such as those of Node.js. ([#1273](https://github.com/getsentry/symbolic/pull/1273))
 
 ## 14.0.0-alpha.10
 
