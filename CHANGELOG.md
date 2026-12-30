@@ -5,6 +5,7 @@
 **Fixes**
 
 - Do not panic in `shorten_path` when the computed suffix offset falls inside a multi-byte character in the file name. ([#1269](https://github.com/getsentry/symbolic/pull/1269))
+- Percent-encode the file path that replaces `*` in a Source Link URL. Paths with characters such as `#`, `?`, `%`, or spaces now resolve to the correct URL.
 
 **Performance**
 
