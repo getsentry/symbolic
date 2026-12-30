@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Fixes**
+
+- Do not panic in `shorten_path` when the computed suffix offset falls inside a multi-byte character in the file name. ([#1269](https://github.com/getsentry/symbolic/pull/1269))
+
 **Performance**
 
 - Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls. ([#1266](https://github.com/getsentry/symbolic/pull/1266))
