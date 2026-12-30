@@ -307,14 +307,8 @@ pub fn split_path(path: &str) -> (Option<&str>, &str) {
 }
 
 /// Truncates the given string at character boundaries.
-fn truncate(path: &str, mut length: usize) -> &str {
-    // Backtrack to the last code point. There is a unicode point at least at the beginning of the
-    // string before the first character, which is why this cannot underflow.
-    while !path.is_char_boundary(length) {
-        length -= 1;
-    }
-
-    path.get(..length).unwrap_or_default()
+fn truncate(path: &str, length: usize) -> &str {
+    &path[..path.floor_char_boundary(length)]
 }
 
 /// Trims a path to a given length.
@@ -383,12 +377,7 @@ pub fn shorten_path(path: &str, length: usize) -> Cow<'_, str> {
     if rv.len() > max_len || rest.is_empty() {
         let basename = path.rsplit(is_path_separator).next().unwrap();
         if basename.len() > max_len {
-            // The computed offset can fall inside a multi-byte character;
-            // advance to the next character boundary so slicing cannot panic.
-            let mut start = basename.len() - max_len + 1;
-            while !basename.is_char_boundary(start) {
-                start += 1;
-            }
+            let start = basename.ceil_char_boundary(basename.len() - max_len + 1);
             return Cow::Owned(format!("...{}", &basename[start..]));
         } else {
             return Cow::Owned(format!("...{final_sep}{basename}"));
