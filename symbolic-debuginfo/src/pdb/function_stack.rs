@@ -302,4 +302,7 @@ fn sanitize_lines(func: &mut Function) {
         };
         line_end > fn_start
     });
+    // An assembly module can yield the lines of a whole section for each of its
+    // functions, so most of the capacity may be unused.
+    func.lines.shrink_to_fit();
 }
