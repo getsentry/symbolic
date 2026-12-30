@@ -36,6 +36,9 @@ jobs:
 
       - run: make lint-python
 
+      - name: Test workflow scripts
+        run: node --test .github/workflows/scripts/*.test.ts
+
   doc-comments:
     name: Rust doc comments
     runs-on: ubuntu-latest
