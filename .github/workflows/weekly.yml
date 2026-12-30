@@ -45,10 +45,6 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked --version 0.23.0
 
-      # Audit the newest compatible versions, so only advisories that need more than
-      # `cargo update` are reported.
-      - run: cargo generate-lockfile
-
       - name: File issues for new advisories
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
