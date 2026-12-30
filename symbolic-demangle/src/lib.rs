@@ -564,12 +564,22 @@ mod test {
 
     #[test]
     fn test_swift_demangle_assert() {
+        const SYMBOLS: &[&str] = &["$syxD4oE0F", "$sly_Is", "$ssSVRVsLcSQQrSQF"];
+        for symbol in SYMBOLS {
+            assert_matches!(
+                try_demangle_swift(symbol, DemangleOptions::name_only()),
+                Err(SwiftDemangleError::DemangleFail(_))
+            );
+        }
+    }
+
+    #[test]
+    fn test_swift_demangle_opaque_return_type_no_assert() {
+        // Crafted inputs that used to trigger asserts in the now skipped
+        // `setParentForOpaqueReturnTypeNodes` logic.
         const SYMBOLS: &[&str] = &[
-            "$syxD4oE0F",
             "$syTB3TJdSpSrQri",
             "_T08mog)nalg4psoiyx_QrSGySGGtF",
-            "$sly_Is",
-            "$ssSVRVsLcSQQrSQF",
             "$ss$MXYTJdSpSrQri",
             "$sSS8SS9SP__PSS8SrQriSP__RPTJdSpSrQri",
             "$sSSSu1%RcTJdSpSrQri",
@@ -578,7 +588,7 @@ mod test {
         for symbol in SYMBOLS {
             assert_matches!(
                 try_demangle_swift(symbol, DemangleOptions::name_only()),
-                Err(SwiftDemangleError::DemangleFail(_))
+                Ok(_)
             );
         }
     }
@@ -596,6 +606,38 @@ mod test {
         let result = try_demangle_swift(SYMBOL, DemangleOptions::complete());
 
         assert_matches!(result, Err(SwiftDemangleError::OutputTooLarge));
+    }
+
+    #[test]
+    fn test_swift_demangle_shared_substitutions() {
+        const DICTIONARY_CHAIN: &str = "SDyA64CGSDyA64DGSDyA64EGSDyA64FGSDyA64GGSDyA64HGSDyA64IG";
+        for leaf_types in ["SiSg_", "Qr_SiSg"] {
+            let input = format!("$s4main3foo{leaf_types}{DICTIONARY_CHAIN}tyF");
+            let result = try_demangle_swift(&input, DemangleOptions::name_only());
+            assert_eq!(result.as_deref(), Ok("foo"));
+        }
+    }
+
+    #[test]
+    fn test_swift_demangle_opaque_return_type() {
+        let demangle = |symbol| try_demangle_swift(symbol, DemangleOptions::complete());
+
+        assert_eq!(
+            demangle("$s4main3fooQryF").as_deref(),
+            Ok("main.foo() -> some")
+        );
+        assert_eq!(
+            demangle("$s4main3barQrvp").as_deref(),
+            Ok("main.bar : some")
+        );
+        assert_eq!(
+            demangle("$s4main1SVyQrSicip").as_deref(),
+            Ok("main.S.subscript(Swift.Int) -> some")
+        );
+        assert_eq!(
+            demangle("$s4main3fooQryFQOyQo_").as_deref(),
+            Ok("<<opaque return type of main.foo() -> some>>.0")
+        );
     }
 
     #[test]
