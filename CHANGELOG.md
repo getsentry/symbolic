@@ -2,10 +2,6 @@
 
 ## Unreleased
 
-**Fixes**
-
-- Fail with `ExceededUnwindChainLength` on a cyclic chain of PE unwind info, instead of looping and allocating without end when no `max_unwind_chain_len` is set. ([#1268](https://github.com/getsentry/symbolic/pull/1268))
-
 **Performance**
 
 - Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls. ([#1266](https://github.com/getsentry/symbolic/pull/1266))
