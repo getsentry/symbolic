@@ -4,4 +4,4 @@ This folder contains a vendored version of [msvc-demangler](https://github.com/m
 
 ## Sentry Modifications
 
-The library has been modified by adding a max recursion limit.
+The library has been modified by adding a max recursion limit, an AST node count limit, and an output size limit.

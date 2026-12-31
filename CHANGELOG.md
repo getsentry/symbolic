@@ -5,6 +5,7 @@
 **Fixes**
 
 - Do not panic in `shorten_path` when the computed suffix offset falls inside a multi-byte character in the file name. ([#1269](https://github.com/getsentry/symbolic/pull/1269))
+- Bound AST node expansion and output size in the MSVC demangler. ([#1274](https://github.com/getsentry/symbolic/pull/1274))
 
 **Performance**
 

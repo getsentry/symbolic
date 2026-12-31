@@ -71,6 +71,17 @@ unsafe extern "C" {
 #[cfg(feature = "msvc")]
 const MSVC_MAX_RECURSION_DEPTH: usize = 128;
 
+/// Maximum number of AST nodes allocated when demangling MSVC symbols.
+///
+/// Backreferences clone memorized subtrees by value, so a short symbol can expand exponentially
+/// without exceeding the recursion limit.
+#[cfg(feature = "msvc")]
+const MSVC_MAX_AST_NODES: usize = 8192;
+
+/// Maximum length in bytes of a demangled MSVC symbol.
+#[cfg(feature = "msvc")]
+const MSVC_MAX_OUTPUT_LEN: usize = 4096;
+
 /// Options for [`Demangle::demangle`].
 ///
 /// One can chose from complete, or name-only demangling, and toggle specific demangling features
@@ -189,7 +200,12 @@ fn try_demangle_msvc(ident: &str, opts: DemangleOptions) -> Option<String> {
         flags |= MsvcFlags::NAME_ONLY;
     }
 
-    msvc_demangler::demangle(ident, flags, Some(MSVC_MAX_RECURSION_DEPTH)).ok()
+    let limits = msvc_demangler::DemangleLimits {
+        max_recursion_depth: Some(MSVC_MAX_RECURSION_DEPTH),
+        max_nodes: Some(MSVC_MAX_AST_NODES),
+        max_output_bytes: Some(MSVC_MAX_OUTPUT_LEN),
+    };
+    msvc_demangler::demangle(ident, flags, limits).ok()
 }
 
 #[cfg(not(feature = "msvc"))]

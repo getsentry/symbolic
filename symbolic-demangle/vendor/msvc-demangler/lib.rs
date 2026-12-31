@@ -7,8 +7,12 @@
 //! ```ignore
 //! use msvc_demangler;
 //! let flags = msvc_demangler::DemangleFlags::llvm();
-//! let max_recursion_depth = Some(128);
-//! let result = msvc_demangler::demangle("??_0klass@@QEAAHH@Z", flags, max_recursion_depth).unwrap();
+//! let limits = msvc_demangler::DemangleLimits {
+//!     max_recursion_depth: Some(128),
+//!     max_nodes: Some(8192),
+//!     max_output_bytes: Some(4096),
+//! };
+//! let result = msvc_demangler::demangle("??_0klass@@QEAAHH@Z", flags, limits).unwrap();
 //! println!("{}", result);
 //! ```
 //!
@@ -48,12 +52,25 @@ impl fmt::Debug for Error {
     }
 }
 
+/// Limits applied while parsing and formatting a mangled symbol.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DemangleLimits {
+    /// Maximum parser recursion depth.
+    pub max_recursion_depth: Option<usize>,
+    /// Maximum number of AST nodes allocated while parsing (including backreference clones).
+    pub max_nodes: Option<usize>,
+    /// Maximum length of the serialized output in bytes.
+    pub max_output_bytes: Option<usize>,
+}
+
 #[derive(Debug)]
 pub enum ErrorRepr {
     FromUtf8(FromUtf8Error),
     Utf8(Utf8Error),
     ParseError(Cow<'static, str>, String, usize),
     RecursionLimitExceeded { limit: usize },
+    NodeLimitExceeded { limit: usize },
+    OutputTooLarge { limit: usize },
     Other(String),
 }
 
@@ -83,9 +100,31 @@ impl Error {
         }
     }
 
+    fn new_node_limit_exceeded(limit: usize) -> Error {
+        Error {
+            repr: ErrorRepr::NodeLimitExceeded { limit },
+        }
+    }
+
+    fn new_output_too_large(limit: usize) -> Error {
+        Error {
+            repr: ErrorRepr::OutputTooLarge { limit },
+        }
+    }
+
     /// Returns `true` if demangling failed because the recursion limit was exceeded.
     pub fn is_recursion_limit_exceeded(&self) -> bool {
         matches!(self.repr, ErrorRepr::RecursionLimitExceeded { limit: _ })
+    }
+
+    /// Returns `true` if demangling failed because the AST node limit was exceeded.
+    pub fn is_node_limit_exceeded(&self) -> bool {
+        matches!(self.repr, ErrorRepr::NodeLimitExceeded { limit: _ })
+    }
+
+    /// Returns `true` if demangling failed because the serialized output exceeded its limit.
+    pub fn is_output_too_large(&self) -> bool {
+        matches!(self.repr, ErrorRepr::OutputTooLarge { limit: _ })
     }
 
     /// Returns the offset in the input where the error happened.
@@ -120,6 +159,8 @@ impl error::Error for Error {
             ErrorRepr::Utf8(ref e) => Some(e),
             ErrorRepr::ParseError(..) => None,
             ErrorRepr::RecursionLimitExceeded { .. } => None,
+            ErrorRepr::NodeLimitExceeded { .. } => None,
+            ErrorRepr::OutputTooLarge { .. } => None,
             ErrorRepr::Other(_) => None,
         }
     }
@@ -135,6 +176,12 @@ impl fmt::Display for Error {
             }
             ErrorRepr::RecursionLimitExceeded { limit } => {
                 write!(f, "maximum recursion depth exceeded (limit: {})", limit)
+            }
+            ErrorRepr::NodeLimitExceeded { limit } => {
+                write!(f, "maximum AST node count exceeded (limit: {})", limit)
+            }
+            ErrorRepr::OutputTooLarge { limit } => {
+                write!(f, "maximum output length exceeded (limit: {})", limit)
             }
             ErrorRepr::Other(ref msg) => write!(f, "{}", msg),
         }
@@ -491,10 +538,11 @@ struct ParserState<'a> {
     offset: usize,
 
     // The first 10 names in a mangled name can be back-referenced by
-    // special name @[0-9]. This is a storage for the first 10 names.
-    memorized_names: Vec<Name<'a>>,
+    // special name @[0-9]. This is a storage for the first 10 names and
+    // their AST node weights.
+    memorized_names: Vec<(Name<'a>, usize)>,
 
-    memorized_types: Vec<Type<'a>>,
+    memorized_types: Vec<(Type<'a>, usize)>,
 
     // Maximum parser recursion depth.
     //
@@ -504,9 +552,35 @@ struct ParserState<'a> {
 
     // Current recursion depth.
     depth: usize,
+
+    // Maximum number of allocated AST nodes (including backreference clones).
+    max_nodes: Option<usize>,
+
+    // Number of freshly parsed AST nodes (used to measure subtree weight).
+    ast_nodes: usize,
+
+    // Total allocated AST nodes (fresh nodes plus backreference and table clones).
+    allocated_nodes: usize,
 }
 
 impl<'a> ParserState<'a> {
+    fn record_allocated_nodes(&mut self, count: usize) -> Result<()> {
+        let next = self.allocated_nodes.saturating_add(count);
+        if let Some(max) = self.max_nodes
+            && next > max
+        {
+            return Err(Error::new_node_limit_exceeded(max));
+        }
+        self.allocated_nodes = next;
+        Ok(())
+    }
+
+    fn record_ast_nodes(&mut self, count: usize) -> Result<()> {
+        self.record_allocated_nodes(count)?;
+        self.ast_nodes = self.ast_nodes.saturating_add(count);
+        Ok(())
+    }
+
     fn bounded_recursion<T, F>(&mut self, f: F) -> Result<T>
     where
         F: FnOnce(&mut Self) -> Result<T>,
@@ -539,6 +613,7 @@ impl<'a> ParserState<'a> {
         if !self.consume(b"?") {
             return Err(self.fail("does not start with b'?'"));
         }
+        self.record_ast_nodes(1)?;
 
         if self.consume(b"?@") {
             let name = self.read_md5_name()?;
@@ -886,19 +961,33 @@ impl<'a> ParserState<'a> {
 
     // First 10 strings can be referenced by special names ?0, ?1, ..., ?9.
     // Memorize it.
-    fn memorize_name(&mut self, n: &Name<'a>) {
+    fn memorize_name(&mut self, n: &Name<'a>, weight: usize) -> Result<()> {
         // TODO: the contains check does an equality check on the Name enum, which
         // might do unexpected things in subtle cases. It's not a pure string equality check.
-        if self.memorized_names.len() < 10 && !self.memorized_names.contains(n) {
-            self.memorized_names.push(n.clone());
+        if self.memorized_names.len() < 10
+            && !self
+                .memorized_names
+                .iter()
+                .any(|(existing, _)| existing == n)
+        {
+            self.record_allocated_nodes(weight)?;
+            self.memorized_names.push((n.clone(), weight));
         }
+        Ok(())
     }
-    fn memorize_type(&mut self, t: &Type<'a>) {
+    fn memorize_type(&mut self, t: &Type<'a>, weight: usize) -> Result<()> {
         // TODO: the contains check does an equality check on the Type enum, which
         // might do unexpected things in subtle cases. It's not a pure string equality check.
-        if self.memorized_types.len() < 10 && !self.memorized_types.contains(t) {
-            self.memorized_types.push(t.clone());
+        if self.memorized_types.len() < 10
+            && !self
+                .memorized_types
+                .iter()
+                .any(|(existing, _)| existing == t)
+        {
+            self.record_allocated_nodes(weight)?;
+            self.memorized_types.push((t.clone(), weight));
         }
+        Ok(())
     }
 
     fn read_template_name(&mut self) -> Result<Name<'a>> {
@@ -906,6 +995,7 @@ impl<'a> ParserState<'a> {
     }
 
     fn read_template_name_inner(&mut self) -> Result<Name<'a>> {
+        self.record_ast_nodes(1)?;
         // Templates have their own context for backreferences.
         let saved_memorized_names = mem::take(&mut self.memorized_names);
         let saved_memorized_types = mem::take(&mut self.memorized_types);
@@ -922,14 +1012,21 @@ impl<'a> ParserState<'a> {
             if i >= self.memorized_names.len() {
                 return Err(self.fail("name reference too large"));
             }
-            self.memorized_names[i].clone()
+            let weight = self.memorized_names[i].1;
+            self.record_ast_nodes(weight)?;
+            self.memorized_names[i].0.clone()
         } else if self.consume(b"?") {
             match self.peek() {
-                Some(b'?') => Name::ParsedName(Box::new(self.parse()?)),
+                Some(b'?') => {
+                    self.record_ast_nodes(1)?;
+                    Name::ParsedName(Box::new(self.parse()?))
+                }
                 _ => {
                     if self.consume(b"$") {
+                        let ast_before = self.ast_nodes;
                         let name = self.read_template_name()?;
-                        self.memorize_name(&name);
+                        let weight = self.ast_nodes.saturating_sub(ast_before).max(1);
+                        self.memorize_name(&name, weight)?;
                         name
                     } else if self.consume(b"A") {
                         let id = if self.consume(b"0x") {
@@ -943,19 +1040,23 @@ impl<'a> ParserState<'a> {
                         };
                         self.expect(b"@")?;
                         let memorize = id.is_some();
+                        let weight = 1 + id.as_ref().map_or(0, |s| s.len() / 64);
+                        self.record_ast_nodes(weight)?;
                         let name = Name::AnonymousNamespace(id);
                         if memorize {
-                            self.memorize_name(&name);
+                            self.memorize_name(&name, weight)?;
                         }
                         name
                     } else if self.consume(b"Q") {
                         let name = self.read_string()?;
                         self.expect(b"@")?;
+                        self.record_ast_nodes(1)?;
                         let name = Name::AsInterface(name);
-                        self.memorize_name(&name);
+                        self.memorize_name(&name, 1)?;
                         name
                     } else {
                         let discriminator = self.read_number()?;
+                        self.record_ast_nodes(1)?;
                         Name::Discriminator(discriminator)
                     }
                 }
@@ -963,8 +1064,9 @@ impl<'a> ParserState<'a> {
         } else {
             // Non-template functions or classes.
             let name = self.read_string()?;
+            self.record_ast_nodes(1)?;
             let name = Name::NonTemplate(name);
-            self.memorize_name(&name);
+            self.memorize_name(&name, 1)?;
             name
         };
         Ok(name)
@@ -976,20 +1078,26 @@ impl<'a> ParserState<'a> {
             if i >= self.memorized_names.len() {
                 return Err(self.fail("name reference too large"));
             }
-            self.memorized_names[i].clone()
+            let weight = self.memorized_names[i].1;
+            self.record_ast_nodes(weight)?;
+            self.memorized_names[i].0.clone()
         } else if self.consume(b"?$") {
+            let ast_before = self.ast_nodes;
             let name = self.read_template_name()?;
             if !function {
-                self.memorize_name(&name);
+                let weight = self.ast_nodes.saturating_sub(ast_before).max(1);
+                self.memorize_name(&name, weight)?;
             }
             name
         } else if self.consume(b"?") {
+            self.record_ast_nodes(1)?;
             self.read_special_name()?
         } else {
             // Non-template functions or classes.
             let name = self.read_string()?;
+            self.record_ast_nodes(1)?;
             let name = Name::NonTemplate(name);
-            self.memorize_name(&name);
+            self.memorize_name(&name, 1)?;
             name
         };
         Ok(name)
@@ -1043,6 +1151,7 @@ impl<'a> ParserState<'a> {
     }
 
     fn read_func_type(&mut self, read_qualifiers: bool) -> Result<Type<'a>> {
+        self.record_ast_nodes(1)?;
         let sc = if read_qualifiers {
             self.read_func_qualifiers()?
         } else {
@@ -1314,6 +1423,7 @@ impl<'a> ParserState<'a> {
     }
 
     fn read_member_function_pointer(&mut self, read_qualifiers: bool) -> Result<Type<'a>> {
+        self.record_ast_nodes(1)?;
         let symbol = self.read_name(true)?;
         let ptr64 = if self.consume(b"E") {
             StorageClass::PTR64
@@ -1346,6 +1456,7 @@ impl<'a> ParserState<'a> {
 
     // Reads a variable type.
     fn read_var_type_inner(&mut self, mut sc: StorageClass) -> Result<Type<'a>> {
+        self.record_ast_nodes(1)?;
         if self.consume(b"W4") {
             let name = self.read_name(false)?;
             return Ok(Type::Enum(name, sc));
@@ -1421,7 +1532,9 @@ impl<'a> ParserState<'a> {
                 return Err(self.fail_args(format_args!("invalid backreference: {}", n)));
             }
 
-            return Ok(self.memorized_types[n as usize].clone());
+            let weight = self.memorized_types[n as usize].1;
+            self.record_ast_nodes(weight.saturating_sub(1))?;
+            return Ok(self.memorized_types[n as usize].0.clone());
         }
 
         Ok(match self.get()? {
@@ -1496,6 +1609,7 @@ impl<'a> ParserState<'a> {
 
     fn read_nested_array_inner(&mut self, dimension: i32) -> Result<(Type<'a>, StorageClass)> {
         if dimension > 0 {
+            self.record_ast_nodes(1)?;
             let len = self.read_number()?;
             let (inner_array, storage_class) = self.read_nested_array(dimension - 1)?;
             Ok((
@@ -1538,18 +1652,22 @@ impl<'a> ParserState<'a> {
                     return Err(self.fail_args(format_args!("invalid backreference: {}", n)));
                 }
                 // println!("reading a type from memorized_types[{}]. full list: {:#?}", n, self.memorized_types);
-                params.push(self.memorized_types[n as usize].clone());
+                let weight = self.memorized_types[n as usize].1;
+                self.record_ast_nodes(weight)?;
+                params.push(self.memorized_types[n as usize].0.clone());
                 continue;
             }
 
             let len = self.remaining.len();
+            let ast_before = self.ast_nodes;
 
             let param_type = self.read_var_type(StorageClass::empty())?;
 
             // Single-letter types are ignored for backreferences because
             // memorizing them doesn't save anything.
             if len - self.remaining.len() > 1 {
-                self.memorize_type(&param_type);
+                let weight = self.ast_nodes.saturating_sub(ast_before).max(1);
+                self.memorize_type(&param_type, weight)?;
             }
             params.push(param_type);
         }
@@ -1580,34 +1698,89 @@ impl<'a> ParserState<'a> {
     }
 }
 
-pub fn demangle(
-    input: &str,
-    flags: DemangleFlags,
-    max_recursion_depth: Option<usize>,
-) -> Result<String> {
-    Ok(serialize(&parse(input, max_recursion_depth)?, flags))
+pub fn demangle(input: &str, flags: DemangleFlags, limits: DemangleLimits) -> Result<String> {
+    serialize(&parse(input, limits)?, flags, limits.max_output_bytes)
 }
 
-pub fn parse(input: &str, max_recursion_depth: Option<usize>) -> Result<ParseResult<'_>> {
+pub fn parse(input: &str, limits: DemangleLimits) -> Result<ParseResult<'_>> {
     let mut state = ParserState {
         remaining: input.as_bytes(),
         input,
         offset: 0,
         memorized_names: Vec::with_capacity(10),
         memorized_types: Vec::with_capacity(10),
-        max_recursion_depth,
+        max_recursion_depth: limits.max_recursion_depth,
         depth: 0,
+        max_nodes: limits.max_nodes,
+        ast_nodes: 0,
+        allocated_nodes: 0,
     };
     state.parse()
 }
 
-pub fn serialize(input: &ParseResult, flags: DemangleFlags) -> String {
-    let mut s = Vec::new();
+pub fn serialize(
+    input: &ParseResult,
+    flags: DemangleFlags,
+    max_output_bytes: Option<usize>,
+) -> Result<String> {
+    let mut w = OutputBuffer::new(max_output_bytes);
     {
-        let mut serializer = Serializer { flags, w: &mut s };
+        let mut serializer = Serializer { flags, w: &mut w };
         serializer.serialize(input);
     }
-    String::from_utf8(s).unwrap_or_else(|s| String::from_utf8_lossy(s.as_bytes()).into_owned())
+    if let Some(max) = w.max_len
+        && w.overflowed
+    {
+        return Err(Error::new_output_too_large(max));
+    }
+    Ok(String::from_utf8(w.buf)
+        .unwrap_or_else(|s| String::from_utf8_lossy(s.as_bytes()).into_owned()))
+}
+
+struct OutputBuffer {
+    buf: Vec<u8>,
+    max_len: Option<usize>,
+    overflowed: bool,
+}
+
+impl OutputBuffer {
+    fn new(max_len: Option<usize>) -> Self {
+        Self {
+            buf: Vec::new(),
+            max_len,
+            overflowed: false,
+        }
+    }
+
+    fn last(&self) -> Option<&u8> {
+        self.buf.last()
+    }
+
+    fn push(&mut self, byte: u8) {
+        if self.overflowed {
+            return;
+        }
+        if let Some(max) = self.max_len
+            && self.buf.len() >= max
+        {
+            self.overflowed = true;
+            return;
+        }
+        self.buf.push(byte);
+    }
+
+    fn extend(&mut self, slice: &[u8]) {
+        if self.overflowed {
+            return;
+        }
+        if let Some(max) = self.max_len
+            && slice.len() > max.saturating_sub(self.buf.len())
+        {
+            self.overflowed = true;
+            return;
+        }
+        self.buf.extend_from_slice(slice);
+    }
 }
 
 // Converts an AST to a string.
@@ -1629,11 +1802,14 @@ pub fn serialize(input: &ParseResult, flags: DemangleFlags) -> String {
 // function and write_post() writes an parameter list.
 struct Serializer<'a> {
     flags: DemangleFlags,
-    w: &'a mut Vec<u8>,
+    w: &'a mut OutputBuffer,
 }
 
 impl Serializer<'_> {
     fn serialize(&mut self, parse_result: &ParseResult) {
+        if self.w.overflowed {
+            return;
+        }
         if !self
             .flags
             .intersects(DemangleFlags::NAME_ONLY | DemangleFlags::NO_FUNCTION_RETURNS)
@@ -1677,6 +1853,9 @@ impl Serializer<'_> {
 
     // Write the "first half" of a given type.
     fn write_pre(&mut self, t: &Type) {
+        if self.w.overflowed {
+            return;
+        }
         let storage_class = match t {
             Type::None => return,
             Type::MemberFunction(func_class, calling_conv, _, _, inner) => {
@@ -2001,6 +2180,9 @@ impl Serializer<'_> {
 
     // Write the "second half" of a given type.
     fn write_post(&mut self, t: &Type) {
+        if self.w.overflowed {
+            return;
+        }
         match *t {
             Type::MemberFunction(_, _, ref params, sc, ref return_type)
             | Type::NonMemberFunction(_, ref params, sc, ref return_type) => {
@@ -2074,6 +2256,9 @@ impl Serializer<'_> {
             .filter(|x| **x != Type::EmptyParameterPack)
             .enumerate()
         {
+            if self.w.overflowed {
+                return;
+            }
             if idx > 0 {
                 self.w.push(b',');
                 if self.flags.contains(DemangleFlags::SPACE_AFTER_COMMA) {
@@ -2249,6 +2434,9 @@ impl Serializer<'_> {
     }
 
     fn write_one_name(&mut self, name: &Name) {
+        if self.w.overflowed {
+            return;
+        }
         match *name {
             Name::Md5(name) => {
                 self.w.extend(b"??@");
@@ -2288,6 +2476,9 @@ impl Serializer<'_> {
     }
 
     fn write_scope(&mut self, names: &NameSequence) {
+        if self.w.overflowed {
+            return;
+        }
         // Print out namespaces or outer class names.
         let mut i = names.names.iter().rev();
         if let Some(name) = i.next() {
@@ -2301,6 +2492,9 @@ impl Serializer<'_> {
 
     // Write a name read by read_name().
     fn write_name(&mut self, names: &Symbol, ty: Option<&Type<'_>>) {
+        if self.w.overflowed {
+            return;
+        }
         if !self.flags.contains(DemangleFlags::SPACE_BEFORE_POINTER) {
             self.write_space_pre();
         } else {
@@ -2473,7 +2667,55 @@ mod tests {
     #[test]
     fn deeply_nested_symbol_is_rejected_not_crashed() {
         let input = deeply_nested_pointer_symbol(50_000);
-        let error = demangle(&input, DemangleFlags::llvm(), Some(128)).unwrap_err();
+        let limits = DemangleLimits {
+            max_recursion_depth: Some(128),
+            ..Default::default()
+        };
+        let error = demangle(&input, DemangleFlags::llvm(), limits).unwrap_err();
         assert!(error.is_recursion_limit_exceeded());
+    }
+
+    #[test]
+    fn exponential_backreferences_are_rejected() {
+        let mut input = String::from("?f@@YAXP6AXH@Z");
+        for lvl in 0..9u8 {
+            input.push_str("P6AX");
+            for _ in 0..10 {
+                input.push((b'0' + lvl) as char);
+            }
+            input.push_str("@Z");
+        }
+        input.push_str("@Z");
+        let limits = DemangleLimits {
+            max_recursion_depth: Some(128),
+            max_nodes: Some(8192),
+            max_output_bytes: Some(4096),
+        };
+        let error = demangle(&input, DemangleFlags::llvm(), limits).unwrap_err();
+        assert!(error.is_node_limit_exceeded());
+    }
+
+    #[test]
+    fn oversized_output_is_rejected() {
+        let input = format!("?{}@{}@YAXXZ", "A".repeat(500), "0".repeat(20));
+        let limits = DemangleLimits {
+            max_recursion_depth: Some(128),
+            max_nodes: Some(8192),
+            max_output_bytes: Some(4096),
+        };
+        let error = demangle(&input, DemangleFlags::llvm(), limits).unwrap_err();
+        assert!(error.is_output_too_large());
+    }
+
+    #[test]
+    fn large_anonymous_namespace_backrefs_are_rejected() {
+        let input = format!("?f@?A0x{}@{}@YAXXZ", "a".repeat(8000), "1".repeat(80));
+        let limits = DemangleLimits {
+            max_recursion_depth: Some(128),
+            max_nodes: Some(8192),
+            max_output_bytes: Some(4096),
+        };
+        let error = demangle(&input, DemangleFlags::llvm(), limits).unwrap_err();
+        assert!(error.is_node_limit_exceeded());
     }
 }
