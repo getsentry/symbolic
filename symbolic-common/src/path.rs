@@ -142,18 +142,6 @@ pub fn join_path(base: &str, other: &str) -> String {
     )
 }
 
-fn pop_path(path: &mut String) -> bool {
-    if let Some(idx) = path.rfind(is_path_separator) {
-        path.truncate(idx);
-        true
-    } else if !path.is_empty() {
-        path.clear();
-        true
-    } else {
-        false
-    }
-}
-
 /// Simplifies paths by stripping redundant components.
 ///
 /// This removes redundant `../` or `./` path components. However, this function does not operate on
@@ -176,47 +164,45 @@ fn pop_path(path: &mut String) -> bool {
 /// Note that when the path is relative, the parent dir components may exceed the top-level:
 ///
 /// ```
-/// assert_eq!(symbolic_common::clean_path("/foo/../../b"), "../b");
+/// assert_eq!(symbolic_common::clean_path("foo/../../b"), "../b");
 /// ```
 pub fn clean_path(path: &str) -> Cow<'_, str> {
-    // TODO: This function has a number of problems (see broken tests):
-    //  - It does not collapse consequtive directory separators
-    //  - Parent-directory directives may leave an absolute path
-    //  - A path is converted to relative when the parent directory hits top-level
-
+    let separator = if is_windows_path(path) { '\\' } else { '/' };
     let mut rv = String::with_capacity(path.len());
-    let main_separator = if is_windows_path(path) { '\\' } else { '/' };
+    if is_windows_unc(path) {
+        rv.push(separator);
+        rv.push(separator);
+    } else if is_windows_driveletter(path) && path.len() >= 3 {
+        rv.push_str(&path[..2]);
+        rv.push(separator);
+    } else if path.starts_with(is_path_separator) {
+        rv.push(separator);
+    }
 
-    let mut needs_separator = false;
-    let mut is_past_root = false;
-
-    for segment in path.split_terminator(is_path_separator) {
-        if segment == "." {
-            continue;
-        } else if segment == ".." {
-            if !is_past_root && pop_path(&mut rv) {
-                if rv.is_empty() {
-                    needs_separator = false;
-                }
-            } else {
-                if !is_past_root {
-                    needs_separator = false;
-                    is_past_root = true;
-                }
-                if needs_separator {
-                    rv.push(main_separator);
-                }
-                rv.push_str("..");
-                needs_separator = true;
-            }
+    // Neither the root nor unresolved leading parents can be popped.
+    let root = rv.len();
+    let mut boundary = root;
+    for segment in path[root..].split(is_path_separator) {
+        if segment.is_empty() || segment == "." {
             continue;
         }
-        if needs_separator {
-            rv.push(main_separator);
-        } else {
-            needs_separator = true;
+        if segment == ".." {
+            if rv.len() > boundary {
+                let end = rv.rfind(separator).unwrap_or(0);
+                rv.truncate(end.max(boundary));
+                continue;
+            }
+            if root != 0 {
+                continue;
+            }
+        }
+        if !rv.is_empty() && !rv.ends_with(separator) {
+            rv.push(separator);
         }
         rv.push_str(segment);
+        if segment == ".." {
+            boundary = rv.len();
+        }
     }
 
     // For now, always return an owned string.
@@ -588,11 +574,13 @@ mod tests {
             "foo/아이쿱 조합원 앱카드"
         );
 
-        // XXX currently known broken tests:
-        // assert_eq!(clean_path("/foo/../bar"), "/bar");
-        // assert_eq!(clean_path("\\\\foo\\..\\..\\bar"), "\\\\bar");
-        // assert_eq!(clean_path("/../../blah/"), "/blah");
-        // assert_eq!(clean_path("c:\\..\\foo"), "c:\\foo");
+        assert_eq!(clean_path("/foo/../bar"), "/bar");
+        assert_eq!(clean_path("\\\\foo\\..\\..\\bar"), "\\\\bar");
+        assert_eq!(clean_path("/../../blah/"), "/blah");
+        assert_eq!(clean_path("c:\\..\\foo"), "c:\\foo");
+        assert_eq!(clean_path("/foo/.."), "/");
+        assert_eq!(clean_path(r"C:\src\.."), r"C:\");
+        assert_eq!(clean_path("../src/../lib.rs"), "../lib.rs");
     }
 
     #[test]
