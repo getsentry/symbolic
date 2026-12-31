@@ -305,6 +305,63 @@ fn cfi_process_pe_self_loop_terminates() {
 }
 
 #[test]
+fn cfi_process_pe_cycle_fails_without_limit() {
+    // File offset of the `UNWIND_INFO` of the first function in `.pdata` (RVA 0x1010).
+    const UNWIND_INFO_OFFSET: usize = 0x1fc8;
+    // Three entries that chain 0 -> 1 -> 2 -> 1, so that the cycle does not include the
+    // function's own unwind info. Each one also pushes a register, so output grows while
+    // the chain is followed.
+    const UNWIND_INFO_RVA: u32 = 0x39c8;
+
+    let mut data = std::fs::read(fixture("windows/CrashWithException.exe")).unwrap();
+    assert_eq!(data[UNWIND_INFO_OFFSET], 0x01);
+
+    for (index, next) in [1u32, 2, 1].into_iter().enumerate() {
+        let offset = UNWIND_INFO_OFFSET + index * 20;
+        // Version 1 with `UNW_FLAG_CHAININFO`, two codes: `PUSH_NONVOL rbx` and padding.
+        data[offset..offset + 8].copy_from_slice(&[0x21, 0, 1, 0, 0, 0x30, 0, 0]);
+        let chained = [0x1010, 0x1065, UNWIND_INFO_RVA + next * 20];
+        for (field, value) in chained.into_iter().enumerate() {
+            let start = offset + 8 + field * 4;
+            data[start..start + 4].copy_from_slice(&value.to_le_bytes());
+        }
+    }
+
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let object = Object::parse(&data).expect("failed to parse PE");
+        let result = CfiCache::from_object(&object)
+            .map(|_| ())
+            .map_err(|e| e.kind());
+        let _ = tx.send(result);
+    });
+
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(10)),
+        Ok(Err(CfiErrorKind::ExceededUnwindChainLength))
+    );
+}
+
+#[test]
+fn cfi_process_pe_self_loop_fails_without_limit() {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let buffer = ByteView::open(fixture("windows/cfi_chained_loop.exe"))
+            .expect("failed to open fixture");
+        let object = Object::parse(&buffer).expect("failed to parse PE");
+        let result = CfiCache::from_object(&object)
+            .map(|_| ())
+            .map_err(|e| e.kind());
+        let _ = tx.send(result);
+    });
+
+    assert_eq!(
+        rx.recv_timeout(Duration::from_secs(10)),
+        Ok(Err(CfiErrorKind::ExceededUnwindChainLength))
+    );
+}
+
+#[test]
 fn test_second_level_page_duplicates() {
     use std::error::Error;
     let data = std::fs::read("tests/fixtures/mal.bin").unwrap();
