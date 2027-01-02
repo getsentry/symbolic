@@ -437,3 +437,213 @@ fn test_high_addr_symbol_does_not_truncate_into_low_ranges() -> Result<(), Error
     assert_eq!(source_location.function().name(), "low");
     Ok(())
 }
+
+#[test]
+fn test_straddling_function_does_not_truncate_end_into_low_ranges() -> Result<(), Error> {
+    use symbolic_common::{Language, Name, NameMangling};
+    use symbolic_debuginfo::Function;
+
+    let make_function = |name, address, size| Function {
+        address,
+        size,
+        name: Name::new(name, NameMangling::Unmangled, Language::Rust),
+        compilation_dir: b"",
+        lines: vec![],
+        inlinees: vec![],
+        inline: false,
+        variables: vec![],
+    };
+
+    let low = make_function("low", 0x10, 0x30);
+    // Ends at 0x1_0000_0020; truncating to u32 would insert a sentinel at 0x20.
+    let straddling = make_function("straddling", 0xffff_ff00, 0x120);
+
+    for low_first in [true, false] {
+        let mut converter = SymCacheConverter::new();
+        if low_first {
+            converter.process_symbolic_function(&low);
+            converter.process_symbolic_function(&straddling);
+        } else {
+            converter.process_symbolic_function(&straddling);
+            converter.process_symbolic_function(&low);
+        }
+
+        let mut symcache = Vec::new();
+        converter.serialize(&mut Cursor::new(&mut symcache))?;
+        let cache = SymCache::parse(&symcache)?;
+
+        let names = |addr| {
+            cache
+                .lookup(addr)
+                .map(|sl| sl.function().name().to_owned())
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(names(0x20), ["low"]);
+        assert_eq!(names(0x3f), ["low"]);
+        assert!(names(0x40).is_empty());
+        assert_eq!(names(0xffff_ff00), ["straddling"]);
+        assert_eq!(names(0xffff_ffff), ["straddling"]);
+        assert!(names(0x1_0000_0000).is_empty());
+    }
+
+    // Also cover a function starting low with a huge size whose end wraps past u32::MAX
+    // (0x11d255 + 0xffee9d55 == 0x1_0000_6faa).
+    let mut converter = SymCacheConverter::new();
+    converter.process_symbolic_function(&make_function("low", 0x6f00, 0x100));
+    converter.process_symbolic_function(&make_function("large", 0x11_d255, 0xffee_9d55));
+
+    let mut symcache = Vec::new();
+    converter.serialize(&mut Cursor::new(&mut symcache))?;
+    let cache = SymCache::parse(&symcache)?;
+
+    let names = |addr| {
+        cache
+            .lookup(addr)
+            .map(|sl| sl.function().name().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(names(0x6faa), ["low"]);
+    assert!(names(0x7000).is_empty());
+    assert_eq!(names(0x11_d255), ["large"]);
+    assert_eq!(names(0xffff_ffff), ["large"]);
+    assert!(names(0x1_0000_0000).is_empty());
+
+    Ok(())
+}
+
+#[test]
+fn test_function_ending_at_u32_ceiling_and_u64_max_size() -> Result<(), Error> {
+    use symbolic_common::{Language, Name, NameMangling};
+    use symbolic_debuginfo::Function;
+
+    let make_function = |name, address, size| Function {
+        address,
+        size,
+        name: Name::new(name, NameMangling::Unmangled, Language::Rust),
+        compilation_dir: b"",
+        lines: vec![],
+        inlinees: vec![],
+        inline: false,
+        variables: vec![],
+    };
+
+    // Exact 32-bit ceiling: end_address() == 0x1_0000_0000 (truncates to 0x0).
+    {
+        let mut converter = SymCacheConverter::new();
+        converter.process_symbolic_function(&make_function("at_ceiling", 0xffff_ff00, 0x100));
+
+        let mut symcache = Vec::new();
+        converter.serialize(&mut Cursor::new(&mut symcache))?;
+        let cache = SymCache::parse(&symcache)?;
+
+        assert!(cache.lookup(0x0).next().is_none());
+        assert_eq!(
+            cache.lookup(0xffff_ff00).next().unwrap().function().name(),
+            "at_ceiling"
+        );
+        assert_eq!(
+            cache.lookup(0xffff_ffff).next().unwrap().function().name(),
+            "at_ceiling"
+        );
+        assert!(cache.lookup(0x1_0000_0000).next().is_none());
+        assert!(format!("{cache:?}").contains("ranges: 1,"));
+    }
+
+    // Saturating size == u64::MAX: end_address() == u64::MAX (truncates to u32::MAX,
+    // which would otherwise overwrite the last valid u32 address with a sentinel).
+    {
+        let mut converter = SymCacheConverter::new();
+        converter.process_symbolic_function(&make_function("zero", 0x0, 0x20));
+        converter.process_symbolic_function(&make_function("max_size", 0xffff_ff00, u64::MAX));
+
+        let mut symcache = Vec::new();
+        converter.serialize(&mut Cursor::new(&mut symcache))?;
+        let cache = SymCache::parse(&symcache)?;
+
+        assert_eq!(cache.lookup(0x0).next().unwrap().function().name(), "zero");
+        assert!(cache.lookup(0x20).next().is_none());
+        assert_eq!(
+            cache.lookup(0xffff_ff00).next().unwrap().function().name(),
+            "max_size"
+        );
+        assert_eq!(
+            cache.lookup(0xffff_ffff).next().unwrap().function().name(),
+            "max_size"
+        );
+        assert!(cache.lookup(0x1_0000_0000).next().is_none());
+    }
+
+    Ok(())
+}
+
+#[test]
+fn test_straddling_inlinee_does_not_truncate_end_into_low_ranges() -> Result<(), Error> {
+    use symbolic_common::{Language, Name, NameMangling};
+    use symbolic_debuginfo::{FileInfo, Function, LineInfo};
+
+    let mut converter = SymCacheConverter::new();
+    converter.process_symbolic_function(&Function {
+        address: 0x10,
+        size: 0x40,
+        name: Name::new("low", NameMangling::Unmangled, Language::Rust),
+        compilation_dir: b"",
+        lines: vec![],
+        inlinees: vec![],
+        inline: false,
+        variables: vec![],
+    });
+    // Outer ends at 0x1_0000_0030 and inlinee ends at 0x1_0000_0020; neither must
+    // insert a truncated sentinel inside `low` [0x10, 0x50).
+    converter.process_symbolic_function(&Function {
+        address: 0xffff_ff00,
+        size: 0x130,
+        name: Name::new("outer", NameMangling::Unmangled, Language::Rust),
+        compilation_dir: b"",
+        lines: vec![LineInfo {
+            address: 0xffff_ff00,
+            size: Some(0x130),
+            file: FileInfo::from_filename(b"main.rs"),
+            line: 10,
+        }],
+        inlinees: vec![Function {
+            address: 0xffff_ff10,
+            size: 0x110,
+            name: Name::new("inlinee", NameMangling::Unmangled, Language::Rust),
+            compilation_dir: b"",
+            lines: vec![LineInfo {
+                address: 0xffff_ff10,
+                size: Some(0x110),
+                file: FileInfo::from_filename(b"main.rs"),
+                line: 20,
+            }],
+            inlinees: vec![],
+            inline: true,
+            variables: vec![],
+        }],
+        inline: false,
+        variables: vec![],
+    });
+
+    let mut symcache = Vec::new();
+    converter.serialize(&mut Cursor::new(&mut symcache))?;
+    let cache = SymCache::parse(&symcache)?;
+
+    let names = |addr| {
+        cache
+            .lookup(addr)
+            .map(|sl| sl.function().name().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(names(0x20), ["low"]);
+    assert_eq!(names(0x30), ["low"]);
+    assert!(names(0x50).is_empty());
+    assert_eq!(names(0xffff_ff05), ["outer"]);
+    assert_eq!(names(0xffff_ff20), ["inlinee", "outer"]);
+    assert_eq!(names(0xffff_ffff), ["inlinee", "outer"]);
+    assert!(names(0x1_0000_0000).is_empty());
+
+    Ok(())
+}
