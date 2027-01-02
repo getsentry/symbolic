@@ -73,11 +73,7 @@ pub struct PeObject<'data> {
 impl<'data> PeObject<'data> {
     /// Tests whether the buffer could contain an PE object.
     pub fn test(data: &[u8]) -> bool {
-        matches!(
-            data.get(0..2)
-                .and_then(|data| data.pread_with::<u16>(0, LE).ok()),
-            Some(pe::header::DOS_MAGIC)
-        )
+        symbolic_debuginfo_common::pe::test(data)
     }
 
     /// The container file format, which is always `FileFormat::Pe`.
@@ -171,7 +167,7 @@ impl<'data> PeObject<'data> {
     /// The CPU architecture of this object, as specified in the COFF header.
     pub fn arch(&self) -> Arch {
         let machine = self.pe.header.coff_header.machine;
-        crate::pdb::arch_from_machine(machine.into())
+        symbolic_debuginfo_common::pdb::arch_from_machine(machine.into())
     }
 
     /// The kind of this object, as specified in the PE header.

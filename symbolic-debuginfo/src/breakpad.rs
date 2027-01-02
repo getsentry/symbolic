@@ -959,7 +959,7 @@ pub struct BreakpadObject<'data> {
 impl<'data> BreakpadObject<'data> {
     /// Tests whether the buffer could contain a Breakpad object.
     pub fn test(data: &[u8]) -> bool {
-        data.starts_with(b"MODULE ")
+        symbolic_debuginfo_common::breakpad::test(data)
     }
 
     /// Tries to parse a Breakpad object from the given slice, with default options.

@@ -1,42 +1,44 @@
 //! Support for Program Database, the debug companion format on Windows.
 
 use std::borrow::Cow;
-use std::collections::btree_map::BTreeMap;
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, HashMap};
 use std::error::Error;
 use std::fmt;
 use std::io::Cursor;
 use std::sync::Arc;
 
-use elsa::sync::FrozenMap;
 use parking_lot::Mutex;
 use pdb_addr2line::ModuleProvider;
 use pdb_addr2line::pdb::{
-    AddressMap, FallibleIterator, ImageSectionHeader, InlineSiteSymbol, LineProgram, MachineType,
-    Module, ModuleInfo, PdbInternalSectionOffset, ProcedureSymbol, RawString, SeparatedCodeSymbol,
-    SymbolData, TypeIndex,
+    AddressMap, FallibleIterator, ImageSectionHeader, InlineSiteSymbol, ItemIndex, LineProgram,
+    Module, ModuleInfo, ModuleRef, PdbInternalSectionOffset, ProcedureSymbol, RawString,
+    SeparatedCodeSymbol, SymbolData, TypeIndex,
 };
 use smallvec::SmallVec;
 use thiserror::Error;
 
 use symbolic_common::{
-    Arch, AsSelf, CodeId, CpuFamily, DebugId, Language, Name, NameMangling, SelfCell, Uuid,
+    Arch, AsSelf, CodeId, CpuFamily, DebugId, Language, Name, NameMangling, SelfCell,
 };
+
+use symbolic_debuginfo_common::pdb as common_pdb;
 
 use crate::base::*;
 use crate::pdb::function_stack::{FunctionStack, ProcedureFrames};
 use crate::pdb::srcsrv::{SourceServerInfo, SourceServerMappings};
+use crate::pdb::type_resolver::TypeResolver;
 use crate::sourcebundle::SourceFileDescriptor;
 use crate::{ParseObjectOptions, Type, TypeRef};
 
 mod function_stack;
 mod register;
 mod srcsrv;
+mod type_resolver;
 mod types;
 mod variables;
 
 type Pdb<'data> = pdb::PDB<'data, Cursor<&'data [u8]>>;
-
-const MAGIC_BIG: &[u8] = b"Microsoft C/C++ MSF 7.00\r\n\x1a\x44\x53\x00\x00\x00";
 
 // Used for CFI, remove once abstraction is complete
 #[doc(hidden)]
@@ -123,7 +125,7 @@ impl From<pdb_addr2line::Error> for PdbError {
 /// A reference to a type in the PDB file.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PdbTypeRef {
-    /// The type index extracted from the PDB.
+    /// The global type index.
     index: TypeIndex,
     /// Whether the qualifiers attached to a pointer type still need to be resolved.
     ///
@@ -135,6 +137,9 @@ pub struct PdbTypeRef {
 
 impl PdbTypeRef {
     fn new(index: TypeIndex) -> Self {
+        // Cross module references should've been already resolved with the `TypeResolver`.
+        debug_assert!(!index.is_cross_module());
+
         Self {
             index,
             resolve_qualifiers: true,
@@ -164,9 +169,7 @@ unsafe impl Sync for PdbObject<'_> {}
 impl<'data> PdbObject<'data> {
     /// Tests whether the buffer could contain an PDB object.
     pub fn test(data: &[u8]) -> bool {
-        // NB: "Microsoft C/C++ program database 2.00" is not supported by the pdb crate, so there
-        // is no point in pretending we could read it.
-        data.starts_with(MAGIC_BIG)
+        common_pdb::test(data)
     }
 
     /// Tries to parse a PDB object from the given slice.
@@ -210,24 +213,12 @@ impl<'data> PdbObject<'data> {
     /// The same information is also stored in a header in the corresponding PE file, which can be
     /// used to locate a PDB from a PE.
     pub fn debug_id(&self) -> DebugId {
-        // Prefer the age from the debug information stream, as it is more likely to correspond to
-        // the executable than the PDB info header. The latter is often bumped independently when
-        // the PDB is processed or optimized, which causes it to go out of sync with the original
-        // image.
-        let age = self.debug_info.age().unwrap_or(self.pdb_info.age);
-        match Uuid::from_slice(&self.pdb_info.guid.as_bytes()[..]) {
-            Ok(uuid) => DebugId::from_parts(uuid, age),
-            Err(_) => DebugId::default(),
-        }
+        common_pdb::debug_id(&self.debug_info, &self.pdb_info)
     }
 
     /// The CPU architecture of this object, as specified in the debug information stream (DBI).
     pub fn arch(&self) -> Arch {
-        self.debug_info
-            .machine_type()
-            .ok()
-            .map(arch_from_machine)
-            .unwrap_or_default()
+        common_pdb::arch(&self.debug_info)
     }
 
     /// Returns true if this object contains source server information.
@@ -304,11 +295,7 @@ impl<'data> PdbObject<'data> {
 
     /// Determines whether this object contains stack unwinding information.
     pub fn has_unwind_info(&self) -> bool {
-        // The PDB crate currently loads quite a lot of information from the PDB when accessing the
-        // frame table. However, we expect unwind info in every PDB for 32-bit builds, so we can
-        // just assume it's there if the architecture matches.
-        // TODO: Implement a better way by exposing the extra streams in the PDB crate.
-        self.arch().cpu_family() == CpuFamily::Intel32
+        common_pdb::has_unwind_info(self.arch())
     }
 
     /// Returns the raw data of the ELF file.
@@ -418,17 +405,6 @@ impl<'data: 'object, 'object> ObjectLike<'data, 'object> for PdbObject<'data> {
     }
 }
 
-pub(crate) fn arch_from_machine(machine: MachineType) -> Arch {
-    match machine {
-        MachineType::X86 => Arch::X86,
-        MachineType::Amd64 => Arch::Amd64,
-        MachineType::Arm => Arch::Arm,
-        MachineType::Arm64 => Arch::Arm64,
-        MachineType::PowerPC => Arch::Ppc,
-        _ => Arch::Unknown,
-    }
-}
-
 /// Contains information about which sections are executable.
 struct ExecutableSections {
     /// For every section header in the PDB, a boolean which indicates whether the "executable"
@@ -524,7 +500,7 @@ struct PdbStreams<'d> {
     /// ModuleProvider, which is this PdbStreams. This is so that TypeFormatter can cache
     /// CrossModuleImports inside itself, and those have a lifetime dependency on the
     /// ModuleInfo.
-    module_infos: FrozenMap<usize, Box<ModuleInfo<'d>>>,
+    module_infos: elsa::sync::FrozenMap<usize, Box<ModuleInfo<'d>>>,
 }
 
 impl<'d> PdbStreams<'d> {
@@ -556,7 +532,7 @@ impl<'d> PdbStreams<'d> {
             id_info: p.id_information()?,
             srcsrv,
             pdb: pdb.pdb.clone(),
-            module_infos: FrozenMap::new(),
+            module_infos: elsa::sync::FrozenMap::new(),
         })
     }
 }
@@ -590,10 +566,15 @@ struct PdbDebugInfo<'d> {
     string_table: Option<&'d pdb::StringTable<'d>>,
     /// Type formatter for function name strings.
     type_formatter: pdb_addr2line::TypeFormatter<'d, 'd>,
+    /// Index of modules by their ASCII lowercase name.
+    module_name_index: OnceCell<HashMap<String, usize>>,
     /// Type information.
     types: types::Types<'d>,
     /// Source Server mappings.
     srcsrv: Option<SourceServerMappings<'d>>,
+    /// Source Server information by file name, as an offset in the string table, to avoid
+    /// building and normalizing the path of the file for every line record.
+    srcsrv_by_name: elsa::FrozenMap<u32, Box<Option<SourceServerInfo>>>,
 }
 
 impl<'d> PdbDebugInfo<'d> {
@@ -622,6 +603,7 @@ impl<'d> PdbDebugInfo<'d> {
             streams,
             string_table: streams.string_table.as_ref(),
             srcsrv,
+            srcsrv_by_name: elsa::FrozenMap::new(),
             type_formatter: pdb_addr2line::TypeFormatter::new_from_parts(
                 streams,
                 modules,
@@ -631,6 +613,7 @@ impl<'d> PdbDebugInfo<'d> {
                 streams.string_table.as_ref(),
                 Default::default(),
             )?,
+            module_name_index: OnceCell::new(),
             types: types::Types::new(&streams.type_info),
         })
     }
@@ -645,6 +628,30 @@ impl<'d> PdbDebugInfo<'d> {
 
     fn modules(&self) -> &[Module<'d>] {
         self.type_formatter.modules()
+    }
+
+    fn get_module_by_ref(
+        &'d self,
+        module_ref: ModuleRef,
+    ) -> Result<Option<&'d ModuleInfo<'d>>, PdbError> {
+        let Some(string_table) = self.string_table else {
+            return Ok(None);
+        };
+        let name = module_ref.0.to_string_lossy(string_table)?;
+
+        let module_name_index = self.module_name_index.get_or_init(|| {
+            self.modules()
+                .iter()
+                .enumerate()
+                .map(|(index, module)| (module.module_name().to_ascii_lowercase(), index))
+                .collect()
+        });
+
+        let Some(&index) = module_name_index.get(&name.to_ascii_lowercase()) else {
+            return Ok(None);
+        };
+
+        self.get_module(index)
     }
 
     fn get_module(&'d self, index: usize) -> Result<Option<&'d ModuleInfo<'d>>, PdbError> {
@@ -663,7 +670,20 @@ impl<'d> PdbDebugInfo<'d> {
             None => "".into(),
         };
 
-        Ok(FileInfo::from_path(file_path.as_bytes()))
+        let mut file = FileInfo::from_path(file_path.as_bytes());
+        if let Some(mappings) = &self.srcsrv {
+            let name = file_info.name.0;
+            let info = self.srcsrv_by_name.get(&name).unwrap_or_else(|| {
+                self.srcsrv_by_name
+                    .insert(name, Box::new(mappings.get_info(&file.path_str())))
+            });
+            if let Some(SourceServerInfo { path, revision }) = info {
+                file.set_srcsrv_path(path.as_bytes());
+                file.set_srcsrv_revision(revision.clone());
+            }
+        }
+
+        Ok(file)
     }
 }
 
@@ -810,22 +830,10 @@ impl<'s> Unit<'s> {
             }
 
             let file_info = program.get_file_info(line_info.file_index)?;
-            let mut file = self.debug_info.file_info(file_info)?;
-
-            // Fill in source server information if available
-            if let Some(mappings) = self.debug_info.srcsrv.as_ref() {
-                let original_path = file.path_str();
-                let info = mappings.get_info(&original_path);
-                if let Some(SourceServerInfo { path, revision }) = info {
-                    file.set_srcsrv_path(path.as_bytes());
-                    file.set_srcsrv_revision(revision);
-                }
-            }
-
             lines.push(LineInfo {
                 address: rva,
                 size,
-                file,
+                file: self.debug_info.file_info(file_info)?,
                 line: line_info.line_start.into(),
             });
         }
@@ -994,7 +1002,8 @@ impl<'s> Unit<'s> {
         let mut skipped_depth = None;
 
         let mut functions = Vec::new();
-        let mut stack = FunctionStack::new(self.debug_info);
+        let type_resolver = TypeResolver::new(self.debug_info, self.module);
+        let mut stack = FunctionStack::new(self.debug_info, &type_resolver);
         let mut proc_offsets = SmallVec::<[_; 3]>::new();
         let mut last_proc = None;
 
@@ -1142,19 +1151,7 @@ impl<'s> Iterator for PdbFileIterator<'s> {
                 let result = file_result
                     .map_err(|err| err.into())
                     .and_then(|i| self.debug_info.file_info(i))
-                    .map(|mut file| {
-                        // Fill in source server information if available
-                        if let Some(mappings) = &self.debug_info.srcsrv {
-                            let original_path = file.path_str();
-                            let info = mappings.get_info(&original_path);
-                            if let Some(SourceServerInfo { path, revision }) = info {
-                                file.set_srcsrv_path(path.as_bytes());
-                                file.set_srcsrv_revision(revision);
-                            }
-                        }
-
-                        FileEntry::new(Cow::default(), file)
-                    });
+                    .map(|file| FileEntry::new(Cow::default(), file));
 
                 return Some(result);
             }

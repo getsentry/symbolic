@@ -236,8 +236,19 @@ pub struct StructureType<'data> {
     pub name: Option<Cow<'data, str>>,
     /// The size of the structure.
     pub size: Option<Size>,
-    /// All members of the structure in declaration order.
+    /// The base classes of the structure in declaration order.
+    pub base_classes: Vec<BaseClass>,
+    /// The data members of the structure in declaration order.
     pub members: Vec<StructureMember<'data>>,
+}
+
+/// A base class of a [structure](StructureType).
+#[derive(Debug, Clone)]
+pub struct BaseClass {
+    /// The type of the base class.
+    pub ty: TypeRef,
+    /// The offset of the base class from the beginning of the derived structure, if known.
+    pub offset: Option<Size>,
 }
 
 /// A member of a [structure](StructureType).

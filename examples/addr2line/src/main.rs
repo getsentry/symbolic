@@ -59,7 +59,15 @@ fn print_type(session: &ObjectDebugSession<'_>, ty: &TypeRef, max_depth: usize) 
             }
 
             print!("{{ ");
-            let mut is_first = true;
+            for (index, base) in t.base_classes.iter().enumerate() {
+                if index != 0 {
+                    print!(", ");
+                }
+                print!("base class: ");
+                print_type(session, &base.ty, max_depth - 1)?;
+            }
+
+            let mut is_first = t.base_classes.is_empty();
             for member in &t.members {
                 if !is_first {
                     print!(", ");
@@ -70,7 +78,7 @@ fn print_type(session: &ObjectDebugSession<'_>, ty: &TypeRef, max_depth: usize) 
                 }
                 print_type(session, &member.ty, max_depth - 1)?;
             }
-            if !t.members.is_empty() {
+            if !is_first {
                 print!(" ");
             }
             print!("}}");

@@ -118,7 +118,6 @@ mod v9;
 mod writer;
 
 use symbolic_common::{Arch, AsSelf, DebugId};
-use watto::Pod;
 
 pub use error::{Error, ErrorKind};
 pub use lookup::*;
@@ -161,8 +160,12 @@ impl<'data> SymCache<'data> {
     /// Parse the SymCache binary format into a convenient type that allows safe access and
     /// fast lookups.
     pub fn parse(buf: &'data [u8]) -> Result<Self> {
-        let (version, rest) =
-            raw::VersionInfo::ref_from_prefix(buf).ok_or(ErrorKind::InvalidHeader)?;
+        let mut reader = utils::Reader::new(buf);
+
+        let version = reader
+            .read::<raw::VersionInfo>()
+            .ok_or(ErrorKind::InvalidHeader)?;
+
         if version.magic == raw::SYMCACHE_MAGIC_FLIPPED {
             return Err(ErrorKind::WrongEndianness.into());
         }
@@ -171,7 +174,7 @@ impl<'data> SymCache<'data> {
         }
 
         let inner = match version.version {
-            9 => SymCacheInner::V9(v9::SymCache::parse(rest)?),
+            9 => SymCacheInner::V9(v9::SymCache::parse(&mut reader)?),
             _ => return Err(ErrorKind::WrongVersion.into()),
         };
 

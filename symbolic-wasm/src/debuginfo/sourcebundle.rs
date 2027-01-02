@@ -129,6 +129,36 @@ impl SourceBundleWriter {
         self.inner.has_file(path)
     }
 
+    /// Adds a source file to the bundle, the way `writeObject` adds each file an object
+    /// references.
+    ///
+    /// `path` is the path the debug file records for the source. The file is stored at a
+    /// sanitized form of it, and the manifest keeps the original. A path that was added before is
+    /// stored again under a numbered suffix, so callers should add each path once.
+    ///
+    /// `collectIl2cppSources` has no effect on this method.
+    ///
+    /// Returns `false`, and adds nothing, when `contents` is not valid UTF-8.
+    #[wasm_bindgen(js_name = addFile)]
+    pub fn add_file(&mut self, path: &str, contents: &[u8]) -> Result<bool> {
+        let mut info = di::sourcebundle::SourceFileInfo::new();
+        info.set_ty(di::sourcebundle::SourceFileType::Source);
+        info.set_path(path.to_owned());
+
+        match self.inner.add_file(path, contents, info) {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == di::sourcebundle::SourceBundleErrorKind::ReadFailed => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Writes the manifest and returns the finished bundle.
+    ///
+    /// The bundle is returned even when it holds no files; check `isEmpty` first to skip those.
+    pub fn finish(self) -> Result<Vec<u8>> {
+        Ok(self.inner.finish()?.into_inner())
+    }
+
     /// Writes a single object into the bundle.
     ///
     /// Loads source files by invoking the `provider` with the file path.

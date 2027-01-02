@@ -15,8 +15,6 @@ targets:
   - name: crates
   - name: pypi
   - name: github
-  - name: sentry-pypi
-    internalPypiRepo: getsentry/pypi
   - name: npm
     access: public
 requireNames:

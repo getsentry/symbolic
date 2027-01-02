@@ -7,8 +7,8 @@ use pdb_addr2line::pdb::{
 
 use crate::pdb::PdbTypeRef;
 use crate::{
-    PointerType, PrimitiveType, QualifiedType, Qualifiers, Size, StructureMember, StructureType,
-    Type, TypeDefType,
+    BaseClass, PointerType, PrimitiveType, QualifiedType, Qualifiers, Size, StructureMember,
+    StructureType, Type, TypeDefType,
 };
 
 /// A type as it is returned by [`Types::find`].
@@ -109,6 +109,7 @@ impl<'a> Types<'a> {
             true => None,
         };
 
+        let mut base_classes = Vec::new();
         let mut members = Vec::new();
         let mut seen = HashSet::new();
 
@@ -125,21 +126,21 @@ impl<'a> Types<'a> {
                 return Ok(None);
             };
 
-            let members_from_list = list
-                .fields
-                .into_iter()
-                .filter_map(|f| match f {
-                    TypeData::Member(member) => Some(member),
-                    _ => None,
-                })
-                .map(|member| StructureMember {
-                    name: name(member.name),
-                    ty: PdbTypeRef::new(member.field_type).into(),
-                    offset: Some(Size::Bytes(member.offset)),
-                    size: None,
-                });
-
-            members.extend(members_from_list);
+            for field in list.fields {
+                match field {
+                    TypeData::BaseClass(base) => base_classes.push(BaseClass {
+                        ty: PdbTypeRef::new(base.base_class).into(),
+                        offset: Some(Size::Bytes(u64::from(base.offset))),
+                    }),
+                    TypeData::Member(member) => members.push(StructureMember {
+                        name: name(member.name),
+                        ty: PdbTypeRef::new(member.field_type).into(),
+                        offset: Some(Size::Bytes(member.offset)),
+                        size: None,
+                    }),
+                    _ => {}
+                }
+            }
 
             fields = list.continuation;
         }
@@ -147,6 +148,7 @@ impl<'a> Types<'a> {
         Ok(Some(StructureType {
             name: name(ty.name),
             size: Some(Size::Bytes(ty.size)),
+            base_classes,
             members,
         }))
     }

@@ -7,7 +7,7 @@ use goblin::elf::Header;
 use scroll::{Pread, Pwrite};
 use symbolic_common::{ByteView, Language};
 use symbolic_debuginfo::ObjectDebugSession;
-use symbolic_debuginfo::dwarf::DwarfErrorKind;
+use symbolic_debuginfo::dwarf::{Dwarf, DwarfErrorKind};
 use symbolic_debuginfo::elf::ElfObject;
 use symbolic_debuginfo::{
     FileEntry, Function, LineInfo, Object, ObjectKind, ParseObjectOptions, SymbolMap, Type,
@@ -287,6 +287,24 @@ impl fmt::Debug for TypeDebug<'_, '_, '_> {
                     Some(size) => writeln!(f, " ({size})"),
                     None => writeln!(f, " (<unknown size>)"),
                 }?;
+
+                for base in &ty.base_classes {
+                    let indent = (self.depth + 1) * 2;
+                    match base.offset {
+                        Some(offset) => writeln!(f, "{:indent$}> Base class (offset {offset})", ""),
+                        None => writeln!(f, "{:indent$}> Base class", ""),
+                    }?;
+                    write!(
+                        f,
+                        "{:?}",
+                        TypeDebug {
+                            session: self.session,
+                            ty: &base.ty,
+                            depth: self.depth + 2,
+                            seen_types: &seen_types,
+                        }
+                    )?;
+                }
 
                 for member in &ty.members {
                     let name = member.name.as_deref().unwrap_or("<anonymous>");
@@ -767,6 +785,22 @@ fn test_elf_debug_link_compressed() -> Result<(), Error> {
 }
 
 #[test]
+fn test_elf_compressed_short_output() -> Result<(), Error> {
+    // Both headers declare ten bytes, but the section contains only four.
+    for path in [
+        "regression/elf_compressed_gnu",
+        "regression/elf_compressed_shf",
+    ] {
+        let view = ByteView::open(fixture(path))?;
+        let object = ElfObject::parse(&view)?;
+        let data = object.section("debug_info").unwrap().data.into_owned();
+        assert_eq!(data.as_slice(), b"AAAA");
+        assert!(data.capacity() < 10);
+    }
+    Ok(())
+}
+
+#[test]
 fn test_elf_compressed_gnu() {
     let view = ByteView::open(fixture("regression/elf_compressed_gnu")).unwrap();
     let mut opts = ParseObjectOptions::default();
@@ -806,6 +840,21 @@ fn test_elf_compressed_shf() {
 
     // Opening the session succeeds now because the broken section isn't read.
     assert!(object.debug_session().is_ok());
+}
+
+#[test]
+fn test_mach_peek() {
+    use symbolic_debuginfo::{Archive, FileFormat, peek};
+
+    let fat = b"\xca\xfe\xba\xbe\0\0\0\x02\0\0\0\0\0\0\0\0";
+    assert_eq!(Archive::peek(fat), FileFormat::MachO);
+    assert_eq!(Object::peek(fat), FileFormat::Unknown);
+    assert_eq!(peek(fat, true), FileFormat::MachO);
+    assert_eq!(peek(fat, false), FileFormat::Unknown);
+
+    let thin = b"\xcf\xfa\xed\xfe\0\0\0\0\0\0\0\0\0\0\0\0";
+    assert_eq!(Archive::peek(thin), FileFormat::MachO);
+    assert_eq!(Object::peek(thin), FileFormat::MachO);
 }
 
 #[test]

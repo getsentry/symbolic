@@ -246,6 +246,39 @@ fn cfi_process_elf_skips_invalid_fde() -> Result<(), Error> {
 }
 
 #[test]
+fn cfi_process_pdb_skips_invalid_program_string_ref() -> Result<(), Error> {
+    // File offset of `frameFunc` (program `StringRef`) in the first NewFPO `FrameData` record
+    // (RVA 0x1000, size 0x114) in `windows/crash.pdb`.
+    const FRAME_PROGRAM_REF_OFFSET: usize = 0x7b014;
+
+    let mut data = std::fs::read(fixture("windows/crash.pdb"))?;
+    let unpatched: Vec<u8> = AsciiCfiWriter::transform(&Object::parse(&data)?)?;
+    let unpatched = str::from_utf8(&unpatched)?;
+
+    assert_eq!(
+        data[FRAME_PROGRAM_REF_OFFSET..FRAME_PROGRAM_REF_OFFSET + 4],
+        0x1ddcu32.to_le_bytes()
+    );
+    data[FRAME_PROGRAM_REF_OFFSET..FRAME_PROGRAM_REF_OFFSET + 4]
+        .copy_from_slice(&0xffff_ffffu32.to_le_bytes());
+
+    let buf: Vec<u8> = AsciiCfiWriter::transform(&Object::parse(&data)?)?;
+    let cfi = str::from_utf8(&buf)?;
+
+    // Only the frame record with the invalid program string reference is missing.
+    assert!(unpatched.contains("STACK WIN 4 1000 114 "));
+    assert!(!cfi.contains("STACK WIN 4 1000 114 "));
+    assert_eq!(
+        cfi.matches("STACK WIN").count(),
+        unpatched.matches("STACK WIN").count() - 1
+    );
+    // Subsequent frame records are still present.
+    assert!(cfi.contains("STACK WIN 4 100f f5 "));
+
+    Ok(())
+}
+
+#[test]
 fn cfi_process_pe_self_loop_terminates() {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {

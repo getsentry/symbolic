@@ -275,7 +275,15 @@ impl<'a> SymCacheConverter<'a> {
 
             // Walk three iterators. All of these are already sorted by address.
             let mut line_iter = function.lines.iter();
-            let mut call_location_iter = call_locations.iter();
+            // All inlinees of a function share these. Start at the one for the first line instead of
+            // going through all of them for every inlinee.
+            let first_call_location = function.lines.first().map_or(0, |line| {
+                let (start, _) = line_boundaries(line.address, line.size);
+                call_locations
+                    .partition_point(|location| location.0 <= start)
+                    .saturating_sub(1)
+            });
+            let mut call_location_iter = call_locations[first_call_location..].iter();
             let mut inline_iter = inlinee_ranges.into_iter();
 
             // call_locations is non-empty, so the first element always exists.
@@ -464,6 +472,7 @@ impl<'a> SymCacheConverter<'a> {
             // Now it's time to recurse.
             // Process our inlinees.
             if !callee_call_locations.is_empty() {
+                debug_assert!(callee_call_locations.is_sorted_by_key(|loc| loc.0));
                 let callee_call_locations: Rc<[(u32, u32)]> = Rc::from(callee_call_locations);
                 for inlinee in function.inlinees.iter().rev() {
                     let function = InProgressFunction {

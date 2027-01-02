@@ -307,14 +307,8 @@ pub fn split_path(path: &str) -> (Option<&str>, &str) {
 }
 
 /// Truncates the given string at character boundaries.
-fn truncate(path: &str, mut length: usize) -> &str {
-    // Backtrack to the last code point. There is a unicode point at least at the beginning of the
-    // string before the first character, which is why this cannot underflow.
-    while !path.is_char_boundary(length) {
-        length -= 1;
-    }
-
-    path.get(..length).unwrap_or_default()
+fn truncate(path: &str, length: usize) -> &str {
+    &path[..path.floor_char_boundary(length)]
 }
 
 /// Trims a path to a given length.
@@ -383,7 +377,8 @@ pub fn shorten_path(path: &str, length: usize) -> Cow<'_, str> {
     if rv.len() > max_len || rest.is_empty() {
         let basename = path.rsplit(is_path_separator).next().unwrap();
         if basename.len() > max_len {
-            return Cow::Owned(format!("...{}", &basename[basename.len() - max_len + 1..]));
+            let start = basename.ceil_char_boundary(basename.len() - max_len + 1);
+            return Cow::Owned(format!("...{}", &basename[start..]));
         } else {
             return Cow::Owned(format!("...{final_sep}{basename}"));
         }
@@ -634,6 +629,17 @@ mod tests {
 
         assert_eq!(shorten_path("아이쿱 조합원 앱카드", 9), "아...");
         assert_eq!(shorten_path("아이쿱 조합원 앱카드", 20), "...ᆸ카드");
+
+        // The byte offset computed for the basename suffix can fall inside a
+        // multi-byte character; shortening must not panic on such paths.
+        assert_eq!(
+            shorten_path(&format!("/{}", "é".repeat(20)), 22),
+            format!("...{}", "é".repeat(8))
+        );
+        assert_eq!(
+            shorten_path(&format!("/{}", "🙂".repeat(10)), 22),
+            format!("...{}", "🙂".repeat(4))
+        );
     }
 
     #[test]

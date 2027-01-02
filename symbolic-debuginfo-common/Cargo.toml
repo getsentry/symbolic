@@ -1,0 +1,29 @@
+[package]
+name = "symbolic-debuginfo-common"
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+documentation = "https://docs.rs/symbolic-debuginfo-common"
+repository.workspace = true
+description = "Shared object file types and format detection for symbolic."
+edition.workspace = true
+rust-version.workspace = true
+
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+macho = ["dep:goblin", "dep:symbolic-common"]
+pdb = ["dep:pdb2", "dep:symbolic-common"]
+
+[dependencies]
+goblin = { workspace = true, optional = true, features = ["mach32", "mach64", "std"] }
+pdb2 = { workspace = true, optional = true }
+symbolic-common = { version = "14.0.0-alpha.10", path = "../symbolic-common", optional = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[lints]
+workspace = true

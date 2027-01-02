@@ -4,7 +4,56 @@
 
 **Fixes**
 
+- Do not panic in `shorten_path` when the computed suffix offset falls inside a multi-byte character in the file name. ([#1269](https://github.com/getsentry/symbolic/pull/1269))
 - Ignore sourceMappingURL magic comments inside JavaScript string and template literals when discovering source map locations. ([#1231](https://github.com/getsentry/symbolic/pull/1231))
+
+**Performance**
+
+- Find the call locations of inlinees with a binary search when building a SymCache. This avoids quadratic time for functions with many inlined calls. ([#1266](https://github.com/getsentry/symbolic/pull/1266))
+
+## 14.0.0-alpha.10
+
+**Breaking Changes**
+
+- `SourceBundleWriter::add_file` and `has_file` now sanitize paths the way `write_object` does. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+
+**Features**
+
+- Add `SourceBundleWriter.addFile` and `finish` to `@sentry/symbolic`. ([#1255](https://github.com/getsentry/symbolic/pull/1255))
+
+**Fixes**
+
+- Skip zlib-compressed ELF sections when decompression stops before the end of the stream. ([#1258](https://github.com/getsentry/symbolic/pull/1258))
+
+**Performance**
+
+- Trim unused buffer capacity when an ELF section decompresses to fewer bytes than declared. ([#1258](https://github.com/getsentry/symbolic/pull/1258))
+
+## 14.0.0-alpha.9
+
+**Features**
+
+- Add `FileInfo::name_bytes` and `FileInfo::dir_bytes`, which return the raw bytes of the file name and directory without UTF-8 validation. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
+- Export `__wbg_reset_state` from `@sentry/symbolic`, which replaces the WASM instance after a trap so later calls work again. ([#1251](https://github.com/getsentry/symbolic/pull/1251))
+
+**Performance**
+
+- Look up the Source Server information of PDB line records once per file instead of once per line, which avoids building and normalizing the path of the file for every line. This makes iterating the functions of PDBs with a Source Server stream up to 28% faster. ([#1243](https://github.com/getsentry/symbolic/pull/1243))
+
+**Internal**
+
+- Drop the `regex` dependency and the zip crate's Zopfli encoder from `symbolic-debuginfo`, which cuts the `@sentry/symbolic` WASM build by about a third. ([#1244](https://github.com/getsentry/symbolic/pull/1244))
+
+## 14.0.0-alpha.8
+
+**Features**
+
+- Add `WasmSourceMapObject`, which pairs a WASM module with its source map so a SymCache can be built from it without DWARF. Available behind the `wasm-sourcemap` feature of `symbolic-debuginfo`. ([#1212](https://github.com/getsentry/symbolic/pull/1212))
+
+**Fixes**
+
+- Cap Unreal file count to prevent memory amplification. ([#1232](https://github.com/getsentry/symbolic/pull/1232))
+- Hold the input of the `@sentry/symbolic` `Archive` constructor in WASM memory once instead of twice. ([#1237](https://github.com/getsentry/symbolic/pull/1237))
 
 ## 14.0.0-alpha.7
 

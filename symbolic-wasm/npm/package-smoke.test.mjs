@@ -92,6 +92,42 @@ test("the debug session enumerates referenced source files", () => {
   assert.equal(session.sourceByPath("/definitely/not/referenced"), undefined);
 });
 
+test("__wbg_reset_state recovers the module after a trap", () => {
+  const before = new symbolic.Archive(data);
+
+  // An allocation of 2 GiB exceeds wasm32's isize::MAX, so the allocator
+  // aborts with a trap. Node allocates the zeroed input lazily.
+  assert.throws(
+    () => new symbolic.Archive(new Uint8Array(2 ** 31)),
+    WebAssembly.RuntimeError,
+  );
+
+  symbolic.__wbg_reset_state();
+
+  // Handles from the old instance refuse to touch the new one. (Their free()
+  // is not guarded, so it must run before the reset.)
+  assert.throws(() => before.fileFormat, /stale object/);
+
+  const archive = new symbolic.Archive(data);
+  assert.equal(archive.fileFormat, "elf");
+  assert.equal(archive.objects().length, 1);
+});
+
+test("SourceBundleWriter builds a bundle file by file", () => {
+  const writer = new symbolic.SourceBundleWriter();
+  writer.setAttribute("debug_id", "3249d99d-0c40-4931-8610-f4e4fb0b6936-1");
+  assert.equal(writer.addFile("C:\\src\\main.cpp", new TextEncoder().encode("int main() {}\n")), true);
+  assert.equal(writer.addFile("C:\\src\\data.bin", new Uint8Array([0xff, 0xfe])), false);
+  assert.equal(writer.isEmpty, false);
+
+  const bundle = new symbolic.Archive(writer.finish());
+  assert.equal(bundle.fileFormat, "sourcebundle");
+  const [object] = bundle.objects();
+  assert.equal(object.debugId, "3249d99d-0c40-4931-8610-f4e4fb0b6936-1");
+  const source = object.debugSession().sourceByPath("C:\\src\\main.cpp");
+  assert.equal(source.contents, "int main() {}\n");
+});
+
 test("il2cppLineMapping extracts source_info markers via a provider", () => {
   const archive = new symbolic.Archive(data);
   const [object] = archive.objects();

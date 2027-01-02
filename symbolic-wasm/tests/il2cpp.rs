@@ -13,7 +13,7 @@ fn test_il2cpp_line_mapping() {
     let object = {
         let data =
             common::fixture("symbolic-testutils/fixtures/windows/Sentry.Samples.Console.Basic.pdb");
-        let archive = Archive::new(&data).unwrap();
+        let archive = Archive::new(data).unwrap();
         let mut objects = archive.objects().unwrap();
         objects.remove(0)
     };

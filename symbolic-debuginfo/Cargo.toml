@@ -29,7 +29,7 @@ default = [
     "wasm",
 ]
 # Breakpad text format parsing and processing
-breakpad = ["nom", "nom-supreme", "regex"]
+breakpad = ["nom", "nom-supreme"]
 # DWARF processing.
 dwarf = ["gimli", "indexmap"]
 # ELF reading
@@ -44,6 +44,7 @@ elf = [
 ]
 # Mach-o processing
 macho = [
+    "symbolic-debuginfo-common/macho",
     "dwarf",
     "elementtree",
     "goblin/mach32",
@@ -54,6 +55,7 @@ macho = [
 ]
 # PDB/PE processing
 ms = [
+    "symbolic-debuginfo-common/pdb",
     "elsa",
     "flate2",
     "goblin/pe32",
@@ -71,7 +73,6 @@ ppdb = ["symbolic-ppdb"]
 sourcebundle = [
     "parking_lot",
     "percent-encoding",
-    "regex",
     "serde_json",
     "zip",
     "js",
@@ -81,6 +82,8 @@ sourcebundle = [
 js = ["dep:memchr"]
 # WASM processing
 wasm = ["dwarf", "wasmparser"]
+# WASM SourceMap processing
+wasm-sourcemap = ["wasm", "dep:sourcemap"]
 
 [dependencies]
 bitflags = { workspace = true }
@@ -99,14 +102,15 @@ nom-supreme = { workspace = true, optional = true }
 parking_lot = { workspace = true, optional = true }
 pdb-addr2line = { workspace = true, optional = true }
 percent-encoding = { workspace = true, optional = true }
-regex = { workspace = true, optional = true }
 scroll = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
+sourcemap = { workspace = true, optional = true }
 srcsrv = { version = "0.2", optional = true }
-symbolic-common = { version = "14.0.0-alpha.7", path = "../symbolic-common" }
-symbolic-ppdb = { version = "14.0.0-alpha.7", path = "../symbolic-ppdb", optional = true }
+symbolic-common = { version = "14.0.0-alpha.10", path = "../symbolic-common" }
+symbolic-debuginfo-common = { version = "=14.0.0-alpha.10", path = "../symbolic-debuginfo-common" }
+symbolic-ppdb = { version = "14.0.0-alpha.10", path = "../symbolic-ppdb", optional = true }
 thiserror = { workspace = true }
 wasmparser = { workspace = true, optional = true }
 zip = { workspace = true, optional = true }

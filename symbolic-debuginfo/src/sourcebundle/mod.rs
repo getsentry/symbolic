@@ -44,17 +44,17 @@ use std::fmt::{Display, Formatter};
 use std::fs::{File, OpenOptions};
 use std::io::{BufReader, BufWriter, ErrorKind, Read, Seek, Write};
 use std::path::Path;
-use std::sync::{Arc, LazyLock};
+use std::sync::Arc;
 use std::{fmt, io};
 
 use parking_lot::Mutex;
 use percent_encoding::percent_decode_str;
-use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize};
 use thiserror::Error;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 use symbolic_common::{Arch, AsSelf, CodeId, DebugId, SourceLinkMappings};
+use symbolic_debuginfo_common::UntrustedSize;
 
 use self::utf8_reader::Utf8Reader;
 use crate::base::*;
@@ -62,9 +62,6 @@ use crate::js::{
     discover_debug_id, discover_sourcemap_embedded_debug_id, discover_sourcemaps_location,
 };
 use crate::{ParseObjectOptions, Type, TypeRef};
-
-/// Magic bytes of a source bundle. They are prepended to the ZIP file.
-static BUNDLE_MAGIC: [u8; 4] = *b"SYSB";
 
 /// Version of the bundle and manifest format.
 static BUNDLE_VERSION: u32 = 2;
@@ -74,8 +71,6 @@ static MANIFEST_PATH: &str = "manifest.json";
 
 /// Path at which files will be written into the bundle.
 static FILES_PATH: &str = "files";
-
-static SANE_PATH_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r":?[/\\]+").unwrap());
 
 fn open_source_file(path: &str) -> Option<BufReader<File>> {
     if let Ok(file) = File::open(path) {
@@ -555,7 +550,7 @@ impl SourceBundleHeader {
 impl Default for SourceBundleHeader {
     fn default() -> Self {
         SourceBundleHeader {
-            magic: BUNDLE_MAGIC,
+            magic: symbolic_debuginfo_common::sourcebundle::SOURCE_BUNDLE_MAGIC,
             version: BUNDLE_VERSION,
         }
     }
@@ -651,8 +646,8 @@ impl fmt::Debug for SourceBundle<'_> {
 
 impl<'data> SourceBundle<'data> {
     /// Tests whether the buffer could contain a `SourceBundle`.
-    pub fn test(bytes: &[u8]) -> bool {
-        bytes.starts_with(&BUNDLE_MAGIC)
+    pub fn test(data: &[u8]) -> bool {
+        symbolic_debuginfo_common::sourcebundle::test(data)
     }
 
     /// Tries to parse a `SourceBundle` from the given slice, with default options.
@@ -920,6 +915,40 @@ enum FileKey<'a> {
     DebugId(DebugId, SourceFileType),
 }
 
+/// A source file and its declared uncompressed length from the ZIP directory.
+struct SourceEntry<'a, R: Read> {
+    file: zip::read::ZipFile<'a, R>,
+    declared_size: UntrustedSize,
+}
+
+impl<R: Read> SourceEntry<'_, R> {
+    fn read(self, max_size: Option<usize>) -> Result<String, SourceBundleError> {
+        let size = self
+            .declared_size
+            .checked(max_size.unwrap_or(usize::MAX))
+            .map_err(|_| SourceBundleErrorKind::SourceFileSizeExceeded)?
+            .get();
+        let mut content = String::new();
+        self.file
+            .take((size as u64).saturating_add(1))
+            .read_to_string(&mut content)
+            .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
+        if content.len() != size {
+            return Err(SourceBundleErrorKind::BadZip.into());
+        }
+        Ok(content)
+    }
+}
+
+impl<'a, R: Read> From<zip::read::ZipFile<'a, R>> for SourceEntry<'a, R> {
+    fn from(file: zip::read::ZipFile<'a, R>) -> Self {
+        Self {
+            declared_size: file.size().into(),
+            file,
+        }
+    }
+}
+
 /// Debug session for SourceBundle objects.
 pub struct SourceBundleDebugSession<'data> {
     archive: Mutex<zip::read::ZipArchive<std::io::Cursor<&'data [u8]>>>,
@@ -959,22 +988,7 @@ impl SourceBundleDebugSession<'_> {
             .by_name(zip_path)
             .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
 
-        let size = file.size();
-        if max_size.is_some_and(|max| size as usize > max) {
-            return Err(SourceBundleErrorKind::SourceFileSizeExceeded.into());
-        }
-
-        let mut source_content = String::new();
-
-        file.take(size + 1)
-            .read_to_string(&mut source_content)
-            .map_err(|e| SourceBundleError::new(SourceBundleErrorKind::BadZip, e))?;
-
-        if source_content.len() != size as usize {
-            return Err(SourceBundleErrorKind::BadZip.into());
-        }
-
-        Ok(source_content)
+        SourceEntry::from(file).read(max_size)
     }
 
     /// Looks up a source file descriptor.
@@ -1106,7 +1120,20 @@ impl SourceBundleManifest {
 /// This removes all special characters. The path in the bundle will mostly resemble the original
 /// path, except for unsupported components.
 fn sanitize_bundle_path(path: &str) -> String {
-    let mut sanitized = SANE_PATH_RE.replace_all(path, "/").into_owned();
+    // Replaces every `:?[/\\]+` run with a single `/`.
+    let mut sanitized = String::with_capacity(path.len());
+    let mut chars = path.chars().peekable();
+    while let Some(c) = chars.next() {
+        let is_sep = |c: char| c == '/' || c == '\\';
+        if is_sep(c) || (c == ':' && chars.peek().is_some_and(|&n| is_sep(n))) {
+            while chars.peek().is_some_and(|&n| is_sep(n)) {
+                chars.next();
+            }
+            sanitized.push('/');
+        } else {
+            sanitized.push(c);
+        }
+    }
     if sanitized.starts_with('/') {
         sanitized.remove(0);
     }
@@ -1473,7 +1500,6 @@ where
             };
 
             if let Some(mut source) = source {
-                let bundle_path = sanitize_bundle_path(&filename);
                 let mut info = SourceFileInfo::new();
                 info.set_ty(SourceFileType::Source);
                 info.set_path(filename.clone());
@@ -1483,11 +1509,11 @@ where
                     let mut buf = Vec::new();
                     if source.read_to_end(&mut buf).is_ok() {
                         collect_il2cpp_sources(&buf, &mut referenced_files);
-                        self.add_file_skip_read_failed(bundle_path, buf.as_slice(), info)?;
+                        self.add_file_skip_read_failed(&filename, buf.as_slice(), info)?;
                     }
                 } else {
                     // No need to aggressively consume the source here, we can use the `Read` instance.
-                    self.add_file_skip_read_failed(bundle_path, source, info)?;
+                    self.add_file_skip_read_failed(&filename, source, info)?;
                 }
             }
 
@@ -1500,12 +1526,11 @@ where
             }
 
             if let Some(source) = provider(&filename) {
-                let bundle_path = sanitize_bundle_path(&filename);
                 let mut info = SourceFileInfo::new();
                 info.set_ty(SourceFileType::Source);
                 info.set_path(filename.clone());
 
-                self.add_file_skip_read_failed(bundle_path, source, info)?;
+                self.add_file_skip_read_failed(&filename, source, info)?;
             }
         }
 
@@ -1525,9 +1550,9 @@ where
         Ok(writer)
     }
 
-    /// Returns the full path for a file within the source bundle.
+    /// Returns the full, sanitized path for a file within the source bundle.
     fn file_path(&self, path: &str) -> String {
-        format!("{FILES_PATH}/{path}")
+        format!("{FILES_PATH}/{}", sanitize_bundle_path(path))
     }
 
     /// Returns a unique path for a file.
@@ -1616,6 +1641,23 @@ mod tests {
     use tempfile::NamedTempFile;
 
     #[test]
+    fn test_add_file_sanitizes_path() -> Result<(), SourceBundleError> {
+        let writer = Cursor::new(Vec::new());
+        let mut bundle = SourceBundleWriter::start(writer)?;
+
+        bundle.add_file(
+            r"C:\src\main.c",
+            &b"filecontents"[..],
+            SourceFileInfo::default(),
+        )?;
+        assert!(bundle.has_file(r"C:\src\main.c"));
+        assert!(bundle.has_file("C/src/main.c"));
+        assert!(bundle.manifest.files.contains_key("files/C/src/main.c"));
+
+        Ok(())
+    }
+
+    #[test]
     fn test_has_file() -> Result<(), SourceBundleError> {
         let writer = Cursor::new(Vec::new());
         let mut bundle = SourceBundleWriter::start(writer)?;
@@ -1677,11 +1719,7 @@ mod tests {
             let mut info = SourceFileInfo::new();
             info.set_ty(SourceFileType::Source);
             info.set_path(filename.to_string());
-            bundle.add_file_skip_read_failed(
-                sanitize_bundle_path(filename),
-                &b"somerandomdata"[..],
-                info,
-            )?;
+            bundle.add_file_skip_read_failed(filename, &b"somerandomdata"[..], info)?;
         }
 
         bundle.finish()?;
@@ -1941,11 +1979,7 @@ mod tests {
             let mut info = SourceFileInfo::new();
             info.set_ty(SourceFileType::Source);
             info.set_path(encoded_path.clone());
-            bundle.add_file(
-                sanitize_bundle_path(&encoded_path),
-                &b"embedded placeholder"[..],
-                info,
-            )?;
+            bundle.add_file(&encoded_path, &b"embedded placeholder"[..], info)?;
             bundle.finish()?;
             writer.into_inner()
         };
@@ -2152,5 +2186,14 @@ mod tests {
             err.kind(),
             SourceBundleErrorKind::SourceFileSizeExceeded
         ));
+
+        let exact = ParseObjectOptions {
+            max_decompressed_embedded_source_size: Some(26),
+            ..Default::default()
+        };
+        let bundle = SourceBundle::parse_with_opts(&buffer, exact).unwrap();
+        let session = bundle.debug_session().unwrap();
+        let file = session.source_by_path("bar.txt").unwrap().unwrap();
+        assert_eq!(file.contents(), Some("this is 26 characters long"));
     }
 }

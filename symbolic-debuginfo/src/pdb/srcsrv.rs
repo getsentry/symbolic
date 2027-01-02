@@ -1,7 +1,5 @@
 //! Support for source server information in PDB files.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::convert::Infallible;
 use std::str::FromStr;
 
@@ -17,7 +15,7 @@ pub enum SourceServerError {
 }
 
 /// Source server information for a particular path.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct SourceServerInfo {
     /// The file's path on the source server.
     pub path: String,
@@ -66,8 +64,6 @@ impl FromStr for SourceServerVcs {
 pub struct SourceServerMappings<'s> {
     /// The VCS schema in the stream.
     vcs: SourceServerVcs,
-    /// A cache for already computed [`SourceServerInfos`](SourceServerInfo).
-    cache: RefCell<HashMap<String, Option<SourceServerInfo>>>,
     /// The underlying `SrcSrvStream`.
     stream: srcsrv::SrcSrvStream<'s>,
 }
@@ -89,28 +85,17 @@ impl<'s> SourceServerMappings<'s> {
             .parse()
             .unwrap_or_else(|e| match e {});
 
-        Ok(Self {
-            vcs,
-            cache: Default::default(),
-            stream,
-        })
+        Ok(Self { vcs, stream })
     }
 
-    /// Freshly compute source server information for a path from the underlying
-    /// [`SrcSrvStream`](srcsrv::SrcSrvStream).
-    ///
-    /// The computation method depends on the `vcs`.
-    fn compute_info(
-        vcs: &SourceServerVcs,
-        stream: &srcsrv::SrcSrvStream,
-        path: &str,
-    ) -> Option<SourceServerInfo> {
-        let Ok(Some((_method, var_map))) = stream.source_and_raw_var_values_for_path(path, "")
+    /// Returns source server information for the given path.
+    pub fn get_info(&self, path: &str) -> Option<SourceServerInfo> {
+        let Ok(Some((_method, var_map))) = self.stream.source_and_raw_var_values_for_path(path, "")
         else {
             return None;
         };
 
-        match vcs {
+        match self.vcs {
             // Extracts depot path (var3) and changelist (var4).
             SourceServerVcs::Perforce => {
                 let depot_path = var_map.get("var3")?;
@@ -127,17 +112,6 @@ impl<'s> SourceServerMappings<'s> {
             }
             SourceServerVcs::Unknown(_) => None,
         }
-    }
-
-    /// Returns source server information for the given path.
-    ///
-    /// This caches the information internally.
-    pub fn get_info(&self, path: &str) -> Option<SourceServerInfo> {
-        self.cache
-            .borrow_mut()
-            .entry(path.to_owned())
-            .or_insert_with(|| Self::compute_info(&self.vcs, &self.stream, path))
-            .clone()
     }
 
     /// Returns the name of the VCS in this stream.

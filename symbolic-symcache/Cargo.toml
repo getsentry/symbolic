@@ -20,9 +20,9 @@ all-features = true
 [dependencies]
 indexmap = { workspace = true }
 hashbrown = { workspace = true }
-symbolic-common = { version = "14.0.0-alpha.7", path = "../symbolic-common" }
-symbolic-debuginfo = { version = "14.0.0-alpha.7", path = "../symbolic-debuginfo" }
-symbolic-il2cpp = { version = "14.0.0-alpha.7", path = "../symbolic-il2cpp", optional = true }
+symbolic-common = { version = "14.0.0-alpha.10", path = "../symbolic-common" }
+symbolic-debuginfo = { version = "14.0.0-alpha.10", path = "../symbolic-debuginfo" }
+symbolic-il2cpp = { version = "14.0.0-alpha.10", path = "../symbolic-il2cpp", optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 watto = { workspace = true }
@@ -31,6 +31,7 @@ watto = { workspace = true }
 criterion = { workspace = true }
 insta = { workspace = true, features = ["filters"] }
 symbolic-testutils = { path = "../symbolic-testutils" }
+symbolic-debuginfo = { path = "../symbolic-debuginfo", features = ["wasm-sourcemap"] }
 
 [features]
 bench = []

@@ -7,7 +7,7 @@ mod common;
 fn test_archive() {
     let data = common::fixture("symbolic-testutils/fixtures/linux/crash.debug");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
 
     assert_eq!(archive.file_format(), "elf");
     assert_eq!(archive.object_count(), 1);
@@ -18,7 +18,7 @@ fn test_archive() {
 fn test_archive_zstd() {
     let data = common::fixture("symbolic-testutils/fixtures/linux/crash.debug-zstd");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
 
     assert_eq!(archive.file_format(), "elf");
     assert_eq!(archive.object_count(), 1);
@@ -29,7 +29,7 @@ fn test_archive_zstd() {
 fn test_archive_zlib() {
     let data = common::fixture("symbolic-testutils/fixtures/linux/crash.debug-zlib");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
 
     assert_eq!(archive.file_format(), "elf");
     assert_eq!(archive.object_count(), 1);
@@ -40,7 +40,7 @@ fn test_archive_zlib() {
 fn test_archive_objects() {
     let data = common::fixture("symbolic-testutils/fixtures/linux/crash.debug");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
     let mut objects = archive.objects().unwrap();
     assert_eq!(objects.len(), 1);
     let object = objects.remove(0);
@@ -65,7 +65,7 @@ fn test_object_data_single_object() {
     // A single-object archive's object spans the whole file.
     let data = common::fixture("symbolic-testutils/fixtures/linux/crash.debug");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data.clone()).unwrap();
     let object = archive.objects().unwrap().remove(0);
 
     assert_eq!(object.data(), data);
@@ -79,7 +79,7 @@ fn test_object_data_fat_macho() {
         "symbolic-testutils/fixtures/macos/Example.framework.dSYM/Contents/Resources/DWARF/Example",
     );
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data.clone()).unwrap();
     let objects = archive.objects().unwrap();
     assert!(objects.len() > 1);
 
@@ -87,7 +87,7 @@ fn test_object_data_fat_macho() {
         let slice = object.data();
         assert!(slice.len() < data.len());
 
-        let slice_archive = Archive::new(&slice).unwrap();
+        let slice_archive = Archive::new(slice).unwrap();
         assert_eq!(slice_archive.file_format(), "macho");
         let mut slice_objects = slice_archive.objects().unwrap();
         assert_eq!(slice_objects.len(), 1);
@@ -104,7 +104,7 @@ fn test_embedded_ppdb_none() {
     let data =
         common::fixture("symbolic-testutils/fixtures/windows/Sentry.Samples.Console.Basic.dll");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
     let mut objects = archive.objects().unwrap();
     let object = objects.remove(0);
 
@@ -121,7 +121,7 @@ fn test_embedded_ppdb_some() {
         "symbolic-testutils/fixtures/windows/Sentry.Samples.Console.Basic-embedded-ppdb.dll",
     );
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
     let mut objects = archive.objects().unwrap();
     let object = objects.remove(0);
 
@@ -134,7 +134,7 @@ fn test_embedded_ppdb_some() {
     assert_eq!(&ppdb[15..25], b"\0PDB v1.0\0");
 
     // The extracted bytes are a standalone Portable PDB that parses on its own.
-    let ppdb_archive = Archive::new(&ppdb).unwrap();
+    let ppdb_archive = Archive::new(ppdb).unwrap();
     assert_eq!(ppdb_archive.file_format(), "portablepdb");
     assert_eq!(ppdb_archive.object_count(), 1);
 }
@@ -145,7 +145,7 @@ fn test_as_pe_none_for_non_pe() {
     // Non-PE objects cannot be narrowed to a PE, so `as_pe` yields `None`.
     let data = common::fixture("symbolic-testutils/fixtures/linux/crash.debug");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
     let mut objects = archive.objects().unwrap();
     let object = objects.remove(0);
 
@@ -159,7 +159,7 @@ fn test_debug_session_files() {
     let data =
         common::fixture("symbolic-testutils/fixtures/windows/Sentry.Samples.Console.Basic.pdb");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
     let mut objects = archive.objects().unwrap();
     let object = objects.remove(0);
 
@@ -176,7 +176,7 @@ fn test_debug_session_source_by_path() {
     let data =
         common::fixture("symbolic-testutils/fixtures/windows/Sentry.Samples.Console.Basic.pdb");
 
-    let archive = Archive::new(&data).unwrap();
+    let archive = Archive::new(data).unwrap();
     let mut objects = archive.objects().unwrap();
     let object = objects.remove(0);
 
@@ -190,6 +190,50 @@ fn test_debug_session_source_by_path() {
     assert!(
         session
             .source_by_path("/definitely/not/a/referenced/source")
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+#[wasm_bindgen_test::wasm_bindgen_test]
+fn test_source_bundle_writer_add_file() {
+    use symbolic_wasm::debuginfo::sourcebundle::SourceBundleWriter;
+
+    let mut writer = SourceBundleWriter::new().unwrap();
+    writer.set_attribute(
+        "debug_id".into(),
+        "3249d99d-0c40-4931-8610-f4e4fb0b6936-1".into(),
+    );
+    writer.set_attribute("object_name".into(), "main.pdb".into());
+    writer.set_attribute("arch".into(), "x86_64".into());
+
+    assert!(
+        writer
+            .add_file(r"C:\src\main.cpp", b"int main() {}\n")
+            .unwrap()
+    );
+    // Not valid UTF-8, so it is skipped rather than failing the bundle.
+    assert!(!writer.add_file(r"C:\src\data.bin", &[0xff, 0xfe]).unwrap());
+    assert!(!writer.is_empty());
+
+    let bundle = writer.finish().unwrap();
+    let archive = Archive::new(bundle).unwrap();
+    assert_eq!(archive.file_format(), "sourcebundle");
+
+    let objects = archive.objects().unwrap();
+    assert_eq!(objects.len(), 1);
+    assert_eq!(
+        objects[0].debug_id(),
+        "3249d99d-0c40-4931-8610-f4e4fb0b6936-1"
+    );
+
+    let session = objects[0].debug_session().unwrap();
+    let source = session.source_by_path(r"C:\src\main.cpp").unwrap().unwrap();
+    assert_eq!(source.contents.as_deref(), Some("int main() {}\n"));
+    assert!(
+        session
+            .source_by_path(r"C:\src\data.bin")
             .unwrap()
             .is_none()
     );
@@ -212,7 +256,7 @@ mod wasm_only {
             let data = common::fixture(
                 "symbolic-testutils/fixtures/windows/Sentry.Samples.Console.Basic.pdb",
             );
-            let archive = Archive::new(&data).unwrap();
+            let archive = Archive::new(data).unwrap();
             let mut objects = archive.objects().unwrap();
             objects.remove(0)
         };
@@ -246,7 +290,7 @@ mod wasm_only {
 
         assert_eq!(filter_call_count.load(Ordering::Relaxed), 4);
 
-        let bundle_archive = Archive::new(&bundle).unwrap();
+        let bundle_archive = Archive::new(bundle).unwrap();
         assert_eq!(bundle_archive.file_format(), "sourcebundle");
 
         let bundle_objects = bundle_archive.objects().unwrap();
