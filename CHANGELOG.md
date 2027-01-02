@@ -5,6 +5,7 @@
 **Fixes**
 
 - Do not panic in `shorten_path` when the computed suffix offset falls inside a multi-byte character in the file name. ([#1269](https://github.com/getsentry/symbolic/pull/1269))
+- Ignore sourceMappingURL magic comments inside JavaScript string and template literals when discovering source map locations. ([#1231](https://github.com/getsentry/symbolic/pull/1231))
 
 **Performance**
 
