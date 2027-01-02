@@ -485,23 +485,29 @@ impl<'a> SymCacheConverter<'a> {
                 }
             }
 
-            let function_end = function.end_address() as u32;
-            let last_addr = self.last_addr.get_or_insert(0);
-            if function_end > *last_addr {
-                *last_addr = function_end;
-            }
+            // Only update `last_addr` and insert the end mapping if the end of the function
+            // is still representable; a straddling function's end must not truncate into
+            // low addresses or overwrite `u32::MAX`.
+            if let Ok(function_end) = u32::try_from(function.end_address()) {
+                let last_addr = self.last_addr.get_or_insert(0);
+                if function_end > *last_addr {
+                    *last_addr = function_end;
+                }
 
-            // Insert an explicit "empty" mapping for the end of the function.
-            // This is to ensure that addresses that fall "between" functions don't get
-            // erroneously mapped to the previous function.
-            //
-            // We only do this if there is no previous mapping for the end address—we don't
-            // want to overwrite valid mappings.
-            //
-            // If the next function starts right at this function's end, that's no trouble,
-            // it will just overwrite this mapping with one of its ranges.
-            if let btree_map::Entry::Vacant(vacant_entry) = self.ranges.entry(function_end) {
-                vacant_entry.insert(v9::raw::NO_SOURCE_LOCATION);
+                // Insert an explicit "empty" mapping for the end of the function.
+                // This is to ensure that addresses that fall "between" functions don't get
+                // erroneously mapped to the previous function.
+                //
+                // We only do this if there is no previous mapping for the end address—we don't
+                // want to overwrite valid mappings.
+                //
+                // If the next function starts right at this function's end, that's no trouble,
+                // it will just overwrite this mapping with one of its ranges.
+                if let btree_map::Entry::Vacant(vacant_entry) = self.ranges.entry(function_end) {
+                    vacant_entry.insert(v9::raw::NO_SOURCE_LOCATION);
+                }
+            } else {
+                self.last_addr = None;
             }
         }
     }
